@@ -583,6 +583,11 @@ async fn find_duplicates(dirs: Vec<String>) -> Res<Vec<raze_core::dedupe::Duplic
     .await
 }
 
+#[tauri::command]
+async fn drives() -> Res<Vec<sys::Drive>> {
+    blocking(|| Ok(sys::drives())).await
+}
+
 // ---- settings ---------------------------------------------------------------------------------
 
 #[tauri::command]
@@ -735,6 +740,7 @@ pub fn run() {
             clean_scan,
             clean_targets,
             settings_get,
+            drives,
             settings_set,
             purge_all_backups,
             open_folder,

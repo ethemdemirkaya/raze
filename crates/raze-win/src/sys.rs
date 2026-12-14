@@ -167,3 +167,60 @@ mod tests {
         assert_eq!(expand_env("100%"), "100%");
     }
 }
+
+/// A fixed local drive with its capacity, for the overview screen.
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct Drive {
+    pub root: String,
+    pub label: String,
+    pub total: u64,
+    pub free: u64,
+}
+
+/// Fixed (non-removable, non-network) drives with their total and free bytes.
+pub fn drives() -> Vec<Drive> {
+    use windows::core::{HSTRING, PCWSTR};
+    use windows::Win32::Storage::FileSystem::{
+        GetDiskFreeSpaceExW, GetDriveTypeW, GetLogicalDriveStringsW, GetVolumeInformationW,
+    };
+    const DRIVE_FIXED: u32 = 3;
+    let mut buf = [0u16; 512];
+    // SAFETY: buffer is valid for its length; the call writes NUL-separated root strings.
+    let n = unsafe { GetLogicalDriveStringsW(Some(&mut buf)) } as usize;
+    let roots: Vec<String> = String::from_utf16_lossy(&buf[..n.min(buf.len())])
+        .split('\0')
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+        .collect();
+    let mut out = Vec::new();
+    for root in roots {
+        let h = HSTRING::from(root.as_str());
+        // SAFETY: valid NUL-terminated string.
+        if unsafe { GetDriveTypeW(&h) } != DRIVE_FIXED {
+            continue;
+        }
+        let (mut avail, mut total, mut free) = (0u64, 0u64, 0u64);
+        // SAFETY: out-pointers are valid for the duration of the call.
+        let ok =
+            unsafe { GetDiskFreeSpaceExW(&h, Some(&mut avail), Some(&mut total), Some(&mut free)) }
+                .is_ok();
+        if !ok || total == 0 {
+            continue;
+        }
+        let mut name = [0u16; 261];
+        // SAFETY: name buffer is valid; other outputs are not requested.
+        let _ = unsafe {
+            GetVolumeInformationW(PCWSTR(h.as_ptr()), Some(&mut name), None, None, None, None)
+        };
+        let label = String::from_utf16_lossy(&name)
+            .trim_end_matches('\0')
+            .to_string();
+        out.push(Drive {
+            root: root.trim_end_matches('\\').to_string(),
+            label,
+            total,
+            free: avail,
+        });
+    }
+    out
+}
