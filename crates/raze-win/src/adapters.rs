@@ -220,6 +220,9 @@ pub fn parse_msix_json(out: &str) -> Vec<InstalledApp> {
             a.version = s("Version");
             a.publisher = s("Publisher").map(|p| publisher_cn(&p));
             a.install_location = s("InstallLocation");
+            if let Some(n) = a.install_location.as_deref().and_then(manifest_display_name) {
+                a.name = n;
+            }
             a.arch = match p.get("Architecture").and_then(|x| x.as_i64()) {
                 Some(0) => Arch::X86,
                 Some(9) => Arch::X64,
@@ -232,18 +235,48 @@ pub fn parse_msix_json(out: &str) -> Vec<InstalledApp> {
         .collect()
 }
 
-/// `SpotifyAB.SpotifyMusic` -> `Spotify Music`.
+/// `SpotifyAB.SpotifyMusic` -> `Spotify Music`; `Microsoft.NET.Native.Runtime.2.2` ->
+/// `NET Native Runtime 2.2`. Used when the manifest has no literal display name.
 pub fn pretty_package_name(name: &str) -> String {
-    let tail = name.rsplit('.').next().unwrap_or(name);
-    let mut out = String::new();
-    let chars: Vec<char> = tail.chars().collect();
-    for (i, &c) in chars.iter().enumerate() {
-        if i > 0 && c.is_uppercase() && chars[i - 1].is_lowercase() {
-            out.push(' ');
+    let segments: Vec<&str> = name.split('.').collect();
+    let rest = if segments.len() > 1 { &segments[1..] } else { &segments[..] };
+    let mut words: Vec<String> = Vec::new();
+    for seg in rest {
+        if seg.chars().all(|c| c.is_ascii_digit()) {
+            match words.last_mut() {
+                Some(last) if last.chars().next().is_some_and(|c| c.is_ascii_digit()) => {
+                    last.push('.');
+                    last.push_str(seg);
+                }
+                _ => words.push(seg.to_string()),
+            }
+            continue;
         }
-        out.push(c);
+        let chars: Vec<char> = seg.chars().collect();
+        let mut w = String::new();
+        for (i, &c) in chars.iter().enumerate() {
+            let boundary = i > 0
+                && c.is_uppercase()
+                && (chars[i - 1].is_lowercase() || chars.get(i + 1).is_some_and(|n| n.is_lowercase()) && chars[i - 1].is_uppercase());
+            if boundary {
+                words.push(std::mem::take(&mut w));
+            }
+            w.push(c);
+        }
+        words.push(w);
     }
-    out
+    let out = words.into_iter().filter(|w| !w.is_empty()).collect::<Vec<_>>().join(" ");
+    if out.is_empty() { name.to_string() } else { out }
+}
+
+/// The literal `<DisplayName>` from a package's AppxManifest.xml, unless it is a resource ref.
+pub fn manifest_display_name(install_location: &str) -> Option<String> {
+    let xml = std::fs::read_to_string(std::path::Path::new(install_location).join("AppxManifest.xml")).ok()?;
+    let props = &xml[xml.find("<Properties")?..];
+    let start = props.find("<DisplayName>")? + "<DisplayName>".len();
+    let end = props[start..].find("</DisplayName>")? + start;
+    let name = props[start..end].trim();
+    (!name.is_empty() && !name.starts_with("ms-resource:")).then(|| name.replace("&amp;", "&"))
 }
 
 /// `CN=Spotify AB, O=Spotify AB, C=SE` -> `Spotify AB`.
@@ -289,6 +322,14 @@ Nötr Uygulama Adı Çok Uzun Bir… Vendor.Long                    1.0         
         assert_eq!(apps[0].publisher.as_deref(), Some("Spotify AB"));
         assert_eq!(apps[0].arch, Arch::X64);
         assert_eq!(parse_msix_json(&format!("[{one},{one}]")).len(), 2);
+    }
+
+    #[test]
+    fn package_names_read_well() {
+        assert_eq!(pretty_package_name("SpotifyAB.SpotifyMusic"), "Spotify Music");
+        assert_eq!(pretty_package_name("Microsoft.WindowsCalculator"), "Windows Calculator");
+        assert_eq!(pretty_package_name("Microsoft.NET.Native.Runtime.2.2"), "NET Native Runtime 2.2");
+        assert_eq!(pretty_package_name("Clipchamp.Clipchamp"), "Clipchamp");
     }
 
     #[test]
