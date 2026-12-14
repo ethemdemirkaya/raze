@@ -49,6 +49,9 @@ enum Cmd {
         /// Skip WinGet, Chocolatey, Scoop and MSIX (faster).
         #[arg(long)]
         no_packages: bool,
+        /// Print CSV (Excel-friendly) instead of a table.
+        #[arg(long)]
+        csv: bool,
     },
     /// Find leftovers of an app without removing anything.
     Scan {
@@ -190,6 +193,17 @@ enum Cmd {
     },
     /// Space Raze has reclaimed so far.
     Stats,
+    /// Browser extensions in Chrome, Edge, Brave, Vivaldi and Firefox.
+    Extensions {
+        /// Remove the extension with this id (browser must be closed; backed up, undoable).
+        #[arg(long)]
+        remove: Option<String>,
+    },
+    /// Install log library: share traces between machines.
+    Log {
+        #[command(subcommand)]
+        action: LogCmd,
+    },
     /// Interactive terminal UI.
     Tui,
     /// Show the saved report of an operation.
@@ -199,6 +213,21 @@ enum Cmd {
         #[arg(long)]
         out: Option<PathBuf>,
     },
+}
+
+#[derive(Subcommand)]
+enum LogCmd {
+    /// Logs in the library.
+    List,
+    /// Export a trace as a portable log.
+    Export {
+        trace: i64,
+        #[arg(long)]
+        name: String,
+        out: PathBuf,
+    },
+    /// Add a log file to the library; uninstalling that app then uses it.
+    Import { file: PathBuf },
 }
 
 #[derive(Subcommand)]
@@ -228,7 +257,85 @@ fn run(cli: Cli) -> Result<()> {
             sort,
             all,
             no_packages,
-        } => cmd_list(json, search, sort, all, no_packages),
+            csv,
+        } => cmd_list(json, csv, search, sort, all, no_packages),
+        Cmd::Extensions { remove } => {
+            let list = raze_win::extensions::list();
+            if let Some(id) = remove {
+                let ext = list
+                    .iter()
+                    .find(|e| e.id == id)
+                    .with_context(|| format!("no extension with id {id}"))?;
+                let j = ops::open_journal()?;
+                let op = j.begin_operation(
+                    "extension",
+                    Some(&ext.id),
+                    Some(&format!("{}: {}", ext.browser, ext.name)),
+                    false,
+                    None,
+                )?;
+                let m = raze_win::extensions::remove(ext, op).map_err(anyhow::Error::msg)?;
+                j.finish_operation(
+                    op,
+                    "ok",
+                    m.entries.iter().map(|e| e.size_bytes).sum(),
+                    1,
+                    None,
+                )?;
+                println!(
+                    "Removed {} from {}. Undo with `raze undo {op}`.",
+                    ext.name, ext.browser
+                );
+                return Ok(());
+            }
+            if json {
+                return print_json(&list);
+            }
+            for e in &list {
+                println!(
+                    "{:<8} {:<16} {:<44} {:<12} {:>3} perms  {}{}",
+                    e.browser,
+                    truncate(&e.profile, 16),
+                    truncate(&e.name, 44),
+                    e.version,
+                    e.permissions,
+                    e.id,
+                    if e.enabled { "" } else { "  (off)" }
+                );
+            }
+            Ok(())
+        }
+        Cmd::Log { action } => match action {
+            LogCmd::List => {
+                let logs = raze_win::library::list();
+                if json {
+                    return print_json(&logs);
+                }
+                for l in logs {
+                    println!(
+                        "{:<40} {:>6} items  {}",
+                        truncate(&l.app_name, 40),
+                        l.items.len(),
+                        l.created
+                    );
+                }
+                Ok(())
+            }
+            LogCmd::Export { trace, name, out } => {
+                ops::export_trace_log(&ops::open_journal()?, trace, &name, &out)?;
+                println!("Wrote {}", out.display());
+                Ok(())
+            }
+            LogCmd::Import { file } => {
+                let l = raze_win::library::import(&file)?;
+                println!(
+                    "Added the install log for {} ({} items).",
+                    l.app_name,
+                    l.items.len()
+                );
+                Ok(())
+            }
+        },
         Cmd::Scan {
             app,
             depth,
@@ -237,7 +344,7 @@ fn run(cli: Cli) -> Result<()> {
         } => {
             let apps = inventory();
             let target = ops::find_app(&apps, &app).map_err(anyhow::Error::msg)?;
-            let items = leftovers::scan(target, &apps, depth, all_users);
+            let items = ops::scan(target, &apps, depth, all_users);
             let r = ops::leftover_report("scan", target, &items, depth, true, None);
             output_report(&r, json, report.as_deref())
         }
@@ -533,6 +640,7 @@ pub(crate) fn confirm(q: &str) -> Result<bool> {
 
 fn cmd_list(
     json: bool,
+    csv: bool,
     search: Option<String>,
     sort: SortBy,
     all: bool,
@@ -562,6 +670,10 @@ fn cmd_list(
     }
     if json {
         return print_json(&apps);
+    }
+    if csv {
+        print!("{}", apps::to_csv(&apps));
+        return Ok(());
     }
     println!(
         "{:<44} {:<16} {:<24} {:>10} {:<10} {:<5} SOURCE",
@@ -718,7 +830,7 @@ fn remove_flow(
         }
     }
     eprintln!("scanning for leftovers ({depth:?})...");
-    let mut items = leftovers::scan(target, apps, depth, all_users);
+    let mut items = ops::scan(target, apps, depth, all_users);
     if items.is_empty() {
         eprintln!("No leftovers found.");
         let r = ops::remove_leftovers(
@@ -989,8 +1101,9 @@ fn cmd_trace(json: bool, label: Option<String>, command: Vec<String>) -> Result<
     }
     eprintln!("capturing the 'after' snapshot...");
     let delta = trace::diff_against(&before, &scope);
-    journal.record_changes(id, &delta.changes)?;
-    journal.finish_trace(id)?;
+    if let Some(name) = ops::record_trace(&mut journal, id, &delta)? {
+        eprintln!("linked to {name}: uninstalling it later uses this recording");
+    }
     if json {
         return print_json(&delta);
     }

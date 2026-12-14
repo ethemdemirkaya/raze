@@ -18,7 +18,18 @@ use raze_core::model::{Depth, InstalledApp};
 use raze_core::report::human_bytes;
 use raze_win::apps::{self, ListOptions};
 use raze_win::quarantine::Disposal;
-use raze_win::{leftovers, ops, startup, sys, uninstall};
+use raze_win::{ops, startup, sys, uninstall};
+
+/// `L("English", "Türkçe")`: picks the Windows display language once.
+#[allow(non_snake_case)]
+fn L(en: &'static str, tr: &'static str) -> &'static str {
+    static TR: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    if *TR.get_or_init(sys::is_turkish) {
+        tr
+    } else {
+        en
+    }
+}
 
 const ACCENT: Color = Color::Rgb(251, 146, 60);
 
@@ -69,7 +80,10 @@ impl App {
 }
 
 pub fn run() -> Result<()> {
-    eprintln!("Reading installed apps...");
+    eprintln!(
+        "{}",
+        L("Reading installed apps...", "Yüklü uygulamalar okunuyor...")
+    );
     let apps = apps::list(ListOptions::default());
     let mut state = ListState::default();
     state.select(Some(0));
@@ -79,7 +93,11 @@ pub fn run() -> Result<()> {
         filter: String::new(),
         state,
         view: View::List,
-        status: "Type to search · Enter scan · Tab switch · Esc back · Ctrl+C quit".into(),
+        status: L(
+            "Type to search · Enter scan · Tab switch · Esc back · Ctrl+C quit",
+            "Aramak için yazın · Enter tara · Tab sekme · Esc geri · Ctrl+C çıkış",
+        )
+        .into(),
         autoruns: Vec::new(),
         startup_state: ListState::default(),
     };
@@ -135,11 +153,19 @@ fn event_loop(terminal: &mut DefaultTerminal, app: &mut App) -> Result<()> {
                                     a.entry.enabled = on;
                                     format!(
                                         "{} {}",
-                                        if on { "Enabled" } else { "Disabled" },
+                                        if on {
+                                            L("Enabled", "Açıldı:")
+                                        } else {
+                                            L("Disabled", "Kapatıldı:")
+                                        },
                                         a.entry.name
                                     )
                                 }
-                                Err(e) => format!("Could not change {}: {e}", a.entry.name),
+                                Err(e) => format!(
+                                    "{} {}: {e}",
+                                    L("Could not change", "Değiştirilemedi:"),
+                                    a.entry.name
+                                ),
                             };
                         }
                     }
@@ -199,13 +225,17 @@ fn apps_key(app: &mut App, code: KeyCode, terminal: &mut DefaultTerminal) -> Res
                     else {
                         return Ok(false);
                     };
-                    app.status = format!("Scanning leftovers of {}...", target.name);
+                    app.status = format!(
+                        "{} {}...",
+                        L("Scanning leftovers of", "Kalıntılar taranıyor:"),
+                        target.name
+                    );
                     terminal.draw(|f| draw(f, app))?;
                     let depth = Depth::Moderate;
-                    let items = leftovers::scan(&target, &app.apps, depth, false);
+                    let items = ops::scan(&target, &app.apps, depth, false);
                     let mut st = ListState::default();
                     st.select(Some(0));
-                    app.status = format!("{} item(s). Space toggle · d depth · u run uninstaller · r remove · Esc back", items.len());
+                    app.status = format!("{} {}", items.len(), L("item(s). Space toggle · d depth · u run uninstaller · r remove · Esc back", "öğe. Boşluk seç · d derinlik · u kaldırıcıyı çalıştır · r sil · Esc geri"));
                     app.view = View::Leftovers {
                         app: Box::new(target),
                         items,
@@ -241,9 +271,9 @@ fn apps_key(app: &mut App, code: KeyCode, terminal: &mut DefaultTerminal) -> Res
                     Depth::Moderate => Depth::Advanced,
                     Depth::Advanced => Depth::Safe,
                 };
-                *items = leftovers::scan(target, &app.apps, *depth, false);
+                *items = ops::scan(target, &app.apps, *depth, false);
                 state.select(Some(0));
-                app.status = format!("{:?}: {} item(s)", depth, items.len());
+                app.status = format!("{:?}: {} {}", depth, items.len(), L("item(s)", "öğe"));
             }
             KeyCode::Char('u') => {
                 ratatui::restore();
@@ -255,12 +285,14 @@ fn apps_key(app: &mut App, code: KeyCode, terminal: &mut DefaultTerminal) -> Res
                 *terminal = ratatui::init();
                 app.status = match res {
                     Ok(o) => format!(
-                        "Uninstaller exited ({}). Rescanning…",
-                        o.exit_code.map(|c| c.to_string()).unwrap_or("?".into())
+                        "{} ({}). {}",
+                        L("Uninstaller exited", "Kaldırıcı kapandı"),
+                        o.exit_code.map(|c| c.to_string()).unwrap_or("-".into()),
+                        L("Rescanning…", "Yeniden taranıyor…")
                     ),
-                    Err(e) => format!("Uninstaller: {e}"),
+                    Err(e) => format!("{}: {e}", L("Uninstaller", "Kaldırıcı")),
                 };
-                *items = leftovers::scan(target, &app.apps, *depth, false);
+                *items = ops::scan(target, &app.apps, *depth, false);
             }
             KeyCode::Char('r') => {
                 let journal = ops::open_journal()?;
@@ -271,10 +303,15 @@ fn apps_key(app: &mut App, code: KeyCode, terminal: &mut DefaultTerminal) -> Res
                 };
                 let r = ops::remove_leftovers(&journal, "uninstall", target, items, *depth, &opts)?;
                 app.status = format!(
-                    "Removed {} item(s), {} failed. Undo: raze undo {}",
-                    r.report.totals.removed, r.report.totals.failed, r.operation_id
+                    "{} {} · {} {} · {}: raze undo {}",
+                    L("Removed", "Silinen:"),
+                    r.report.totals.removed,
+                    L("failed", "başarısız:"),
+                    r.report.totals.failed,
+                    L("Undo", "Geri al"),
+                    r.operation_id
                 );
-                *items = leftovers::scan(target, &app.apps, *depth, false);
+                *items = ops::scan(target, &app.apps, *depth, false);
                 state.select(Some(0));
             }
             _ => {}
@@ -290,7 +327,11 @@ fn draw(f: &mut Frame, app: &mut App) {
         Constraint::Length(1),
     ])
     .areas(f.area());
-    let titles = ["Apps", "Startup", "Stats"];
+    let titles = [
+        L("Apps", "Uygulamalar"),
+        L("Startup", "Başlangıç"),
+        L("Stats", "İstatistik"),
+    ];
     let idx = match app.tab {
         Tab::Apps => 0,
         Tab::Startup => 1,
@@ -328,7 +369,10 @@ fn draw(f: &mut Frame, app: &mut App) {
             let list = List::new(items)
                 .block(
                     Block::default()
-                        .title(" Startup · Space toggles ")
+                        .title(L(
+                            " Startup · Space toggles ",
+                            " Başlangıç · Boşluk aç/kapat ",
+                        ))
                         .borders(Borders::NONE),
                 )
                 .highlight_style(Style::default().add_modifier(Modifier::REVERSED));
@@ -343,8 +387,11 @@ fn draw(f: &mut Frame, app: &mut App) {
                             Style::default().fg(ACCENT).bold(),
                         )),
                         Line::from(format!(
-                            "reclaimed over {} operation(s), {} item(s) removed",
-                            s.operations, s.items_removed
+                            "{} {} · {} {}",
+                            s.operations,
+                            L("operation(s)", "işlem"),
+                            s.items_removed,
+                            L("item(s) removed", "öğe silindi")
                         )),
                         Line::from(""),
                     ];
@@ -357,7 +404,10 @@ fn draw(f: &mut Frame, app: &mut App) {
                     }
                     lines
                 }
-                Err(e) => vec![Line::from(format!("journal unavailable: {e}"))],
+                Err(e) => vec![Line::from(format!(
+                    "{}: {e}",
+                    L("journal unavailable", "geçmiş okunamadı")
+                ))],
             };
             f.render_widget(Paragraph::new(text), body);
         }
@@ -407,14 +457,14 @@ fn draw_apps(f: &mut Frame, app: &mut App, area: ratatui::layout::Rect) {
             let n = shown.len();
             f.render_widget(
                 Paragraph::new(Line::from(vec![
-                    Span::styled("search ", Style::default().fg(ACCENT)),
+                    Span::styled(L("search ", "ara "), Style::default().fg(ACCENT)),
                     Span::raw(app.filter.clone()),
                     Span::raw("▏"),
                 ])),
                 search,
             );
             let list = List::new(shown)
-                .block(Block::default().title(format!(" {n} apps ")))
+                .block(Block::default().title(format!(" {n} {} ", L("apps", "uygulama"))))
                 .highlight_style(Style::default().add_modifier(Modifier::REVERSED));
             f.render_stateful_widget(list, list_area, &mut app.state);
         }
@@ -478,7 +528,11 @@ fn draw_apps(f: &mut Frame, app: &mut App, area: ratatui::layout::Rect) {
                 .unwrap_or_default();
             f.render_widget(
                 Paragraph::new(reasons)
-                    .block(Block::default().borders(Borders::TOP).title(" why "))
+                    .block(
+                        Block::default()
+                            .borders(Borders::TOP)
+                            .title(L(" why ", " neden ")),
+                    )
                     .dim(),
                 why,
             );
