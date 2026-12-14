@@ -158,7 +158,7 @@ function Detail({ app, icon, onUninstall }: { app: InstalledApp; icon?: string; 
         <div><b className="num">{app.version ?? "—"}</b><span>{t("apps.version")}</span></div>
         <div><b className="num">{app.install_date ?? "—"}</b><span>{t("apps.installed")}</span></div>
       </div>
-      <button className="btn danger lg block" onClick={() => onUninstall([app])}><Trash2 /> {t("apps.uninstall")}</button>
+      <button className="btn danger lg wide" onClick={() => onUninstall([app])}><Trash2 /> {t("apps.uninstall")}</button>
       <p className="faint" style={{ fontSize: 12, margin: "14px 0" }}>{t("apps.how")}</p>
       <details className="tech">
         <summary>{t("apps.details")}</summary>

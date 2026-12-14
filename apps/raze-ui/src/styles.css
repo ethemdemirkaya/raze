@@ -651,3 +651,28 @@ body { font-size: 14px; }
   .app-cols, .app-row { grid-template-columns: 22px 34px minmax(0, 1fr) 0 0 84px 34px; }
   .app-row .publisher, .app-row .date, .app-cols span:nth-child(4), .app-cols span:nth-child(5) { display: none; }
 }
+
+/* ---- fixes ---- */
+/* Grid rows sized to their content: overflow-clipped children (rounded list cards) may
+   otherwise shrink to zero inside the fixed-height scrolling body, which stopped scrolling. */
+.page-body { grid-auto-rows: max-content; }
+.btn.wide { width: 100%; justify-content: center; }
+
+/* ---- Raze confirmation dialog ---- */
+.confirm-scrim { z-index: 60; backdrop-filter: blur(2px); }
+.confirm {
+  width: min(440px, calc(100vw - 48px)); padding: 26px 26px 20px; border-radius: 18px;
+  background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow);
+  display: grid; justify-items: center; text-align: center; gap: 10px;
+  animation: confirm-in 180ms cubic-bezier(.2, .9, .3, 1.1) both;
+}
+@keyframes confirm-in { from { transform: translateY(8px) scale(.97); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .confirm { animation: none; } }
+.confirm-art img { width: 132px; height: 132px; object-fit: contain; margin: -12px 0 -8px; filter: drop-shadow(0 8px 14px rgba(0,0,0,.22)); }
+.confirm-icon { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 16px; background: var(--surface-2); color: var(--warn); }
+.confirm[data-danger] .confirm-icon { background: var(--signal-soft); color: var(--signal); }
+.confirm h2 { margin: 2px 0 0; font: 700 19px/1.3 var(--font-display); }
+.confirm-msg { color: var(--muted); max-width: 40ch; line-height: 1.5; }
+.confirm-dont { display: inline-flex; align-items: center; gap: 8px; margin-top: 4px; color: var(--muted); font-size: 13px; }
+.confirm-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; width: 100%; margin-top: 10px; }
+.confirm-actions .btn { justify-content: center; }
