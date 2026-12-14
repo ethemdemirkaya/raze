@@ -7,3 +7,4 @@ apps/raze-ui/src-tauri/gen
 *.db-journal
 /reports
 .DS_Store
+apps/raze-ui/.fixtures

@@ -6,7 +6,7 @@ import "./styles.css";
 
 if (import.meta.env.DEV && new URLSearchParams(location.search).has("mock")) {
   const { installMock } = await import("./mock");
-  installMock();
+  await installMock();
 }
 
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Download, RefreshCw, Search, Trash2 } from "lucide-react";
+import { Download, RefreshCw, Search, Trash2, X } from "lucide-react";
 import { save } from "@tauri-apps/plugin-dialog";
 import { api, bytes, sourceLabel, type InstalledApp } from "../api";
 import { AppIcon, Empty, Spinner, PageHero } from "../components";
@@ -53,6 +53,7 @@ export function AppsView({ apps, icons, loading, onRefresh, onUninstall, focusSe
     const i = shown.findIndex((a) => a.id === selectedId);
     if (e.key === "ArrowDown") { e.preventDefault(); setSelectedId(shown[Math.min(i + 1, shown.length - 1)].id); }
     if (e.key === "ArrowUp") { e.preventDefault(); setSelectedId(shown[Math.max(i - 1, 0)].id); }
+    if (e.key === "Escape") setSelectedId(null);
     if ((e.key === "Delete" || e.key === "Enter") && selected) onUninstall([selected]);
     if (e.key === " " && selected) { e.preventDefault(); toggle(selected.id); }
   }
@@ -67,7 +68,6 @@ export function AppsView({ apps, icons, loading, onRefresh, onUninstall, focusSe
         stats={[
           { label: t("ov.statApps"), value: apps.length.toLocaleString(lang) },
           { label: t("hero.totalSize"), value: bytes(apps.reduce((n, a) => n + (a.size_bytes ?? 0), 0)) || "0 B" },
-          { label: t("hero.shown"), value: shown.length.toLocaleString(lang) },
         ]}
         actions={batch.length > 0 ? (
           <>
@@ -103,36 +103,44 @@ export function AppsView({ apps, icons, loading, onRefresh, onUninstall, focusSe
           </>
         )}
       </div>
-      <div className="split">
+      <div className="split" data-detail={selected ? "" : undefined}>
         <div className="content apps-table" tabIndex={0} onKeyDown={onKey} aria-label={t("apps.title")}>
           {!loading && !shown.length ? (
-            <Empty title={q ? t("apps.noMatch", { q }) : t("apps.none")}>{q ? t("apps.noMatchHint") : null}</Empty>
+            <Empty title={q ? t("apps.noMatch", { q }) : t("apps.none")} image={ill.pickApp}>{q ? t("apps.noMatchHint") : null}</Empty>
           ) : (
-            <ul className="app-list" role="listbox" aria-multiselectable="false">
-              {shown.map((a) => (
-                <li key={a.id} data-app-id={a.id} role="option" aria-selected={a.id === selectedId} className="app-row"
-                  onClick={() => setSelectedId(a.id)} onDoubleClick={() => onUninstall([a])}>
-                  <input type="checkbox" className="check pick" checked={checked.has(a.id)} aria-label={a.name}
-                    onClick={(e) => e.stopPropagation()} onChange={() => toggle(a.id)} data-on={checked.has(a.id) || undefined} />
-                  <AppIcon src={icons[a.id]} name={a.name} />
-                  <div className="cell-name grow">
-                    <b>{a.name}</b>
-                    <span>{a.publisher ?? t("apps.unknownPublisher")}{a.version ? ` · ${a.version}` : ""}</span>
-                  </div>
-                  <span className="num muted date">{a.install_date ?? ""}</span>
-                  <span className="num size">{bytes(a.size_bytes)}</span>
-                  <button className="btn sm ghost row-action" title={t("apps.uninstall")} aria-label={`${t("apps.uninstall")} ${a.name}`}
-                    onClick={(e) => { e.stopPropagation(); onUninstall([a]); }}><Trash2 /></button>
-                </li>
-              ))}
-            </ul>
+            <>
+              <div className="app-cols" aria-hidden="true">
+                <span /><span /><span>{t("apps.colName")}</span><span>{t("apps.publisher")}</span>
+                <span>{t("apps.installed")}</span><span className="r">{t("apps.size")}</span><span />
+              </div>
+              <ul className="app-list" role="listbox" aria-multiselectable="false">
+                {shown.map((a) => (
+                  <li key={a.id} data-app-id={a.id} role="option" aria-selected={a.id === selectedId} className="app-row"
+                    onClick={() => setSelectedId(a.id === selectedId ? null : a.id)} onDoubleClick={() => onUninstall([a])}>
+                    <input type="checkbox" className="check pick" checked={checked.has(a.id)} aria-label={a.name}
+                      onClick={(e) => e.stopPropagation()} onChange={() => toggle(a.id)} data-on={checked.has(a.id) || undefined} />
+                    <AppIcon src={icons[a.id]} name={a.name} />
+                    <div className="cell-name">
+                      <b>{a.name}</b>
+                      <span>{a.version ?? ""}</span>
+                    </div>
+                    <span className="publisher trunc">{a.publisher ?? t("apps.unknownPublisher")}</span>
+                    <span className="num muted date">{a.install_date ?? "—"}</span>
+                    <span className="num size">{bytes(a.size_bytes) || "—"}</span>
+                    <button className="btn sm ghost row-action" title={t("apps.uninstall")} aria-label={`${t("apps.uninstall")} ${a.name}`}
+                      onClick={(e) => { e.stopPropagation(); onUninstall([a]); }}><Trash2 /></button>
+                  </li>
+                ))}
+              </ul>
+            </>
           )}
         </div>
-        <aside className="detail" aria-label={selected?.name ?? t("apps.pick")}>
-          {selected ? <Detail app={selected} icon={icons[selected.id]} onUninstall={onUninstall} /> : (
-            <Empty title={t("apps.pick")} image={ill.pickApp}>{t("apps.pickHint")}</Empty>
-          )}
-        </aside>
+        {selected && (
+          <aside className="detail" aria-label={selected.name}>
+            <button className="btn sm ghost icon-only detail-close" aria-label={t("common.close")} onClick={() => setSelectedId(null)}><X size={16} /></button>
+            <Detail app={selected} icon={icons[selected.id]} onUninstall={onUninstall} />
+          </aside>
+        )}
       </div>
     </>
   );

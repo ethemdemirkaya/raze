@@ -17,6 +17,14 @@ competes with the information that decides whether a deletion is safe.
    fonts, so the app is fully offline and looks at home on the platform.
 5. **Keyboard complete.** Every action is reachable without a mouse (see README).
 
+## Layout
+
+- **Window model:** sidebar on the window chrome, content on a raised canvas with a rounded corner (Windows 11 style).
+- **One working width:** every screen centres its content in a 1240 px column (`--work`), so long rows never make the eye travel the full width of a 4K display.
+- **Page header:** each screen opens with its illustration as a 76 px page mark, title and one-line purpose, at most three numbers that matter on that screen (never a misleading zero), and its actions.
+- **Lists are tables when they compare things:** apps show name, publisher, install date and size in columns; details open in a side panel only when something is selected.
+- **Illustrations:** one Codex-generated set (see `assets/illustrations/README.md`) used for page marks, wizard steps and empty states; never as decoration without a job.
+
 ## Tokens
 
 Defined in `apps/raze-ui/src/styles.css`; light and dark follow the system.
@@ -30,7 +38,7 @@ Defined in `apps/raze-ui/src/styles.css`; light and dark follow the system.
 | `--signal` | `#d93a3f` | `#f0575c` | Destructive actions only |
 | `--ok` | `#1d7f4f` | `#46c487` | Completed, reclaimed |
 
-Type: 13 px base for dense tables, 20 px display headings, tabular numerals for every number.
+Type: 14 px base, 20 px display headings, tabular numerals for every number.
 Radii: 6 px for controls, 10 px for panels, 12 px for sheets.
 
 ## Mark

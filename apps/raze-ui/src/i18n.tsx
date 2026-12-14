@@ -5,6 +5,7 @@ export type Lang = "tr" | "en";
 const tr = {
   "apps.lead": "Bu bilgisayara kurulu her şey. Seçin, Raze kaldırsın ve arkasını temizlesin.",
   "ov.statApps": "Uygulama",
+  "apps.colName": "Ad",
   "ov.statStartup": "Açılış yükü",
   "ov.statFreed": "Açılan alan",
   "start.secondsShort": "sn",
@@ -330,6 +331,7 @@ type Key = keyof typeof tr;
 const en: Record<Key, string> = {
   "apps.lead": "Everything installed on this PC. Pick one; Raze removes it and cleans up after it.",
   "ov.statApps": "Apps",
+  "apps.colName": "Name",
   "ov.statStartup": "Startup load",
   "ov.statFreed": "Space freed",
   "start.secondsShort": "s",

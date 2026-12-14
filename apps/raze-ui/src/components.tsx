@@ -204,8 +204,8 @@ export function useAsync<T>(fn: () => Promise<T>, deps: unknown[] = []) {
 
 export type HeroStat = { label: string; value: ReactNode; tone?: "ok" | "signal" };
 
-/** The header band every screen opens with: what this screen is, the numbers that matter on it,
- *  its main actions, and the screen's illustration. */
+/** Every screen's header: the screen's illustration as a page mark, title and purpose, the few
+ *  numbers that matter there, and its actions. Compact, so content starts near the top. */
 export function PageHero({ title, sub, art, stats, actions, children }: {
   title: string;
   sub: string;
@@ -215,24 +215,24 @@ export function PageHero({ title, sub, art, stats, actions, children }: {
   children?: ReactNode;
 }) {
   return (
-    <header className="hero">
-      <div className="hero-text">
+    <header className="ph">
+      <div className="ph-mark"><img src={art} alt="" draggable={false} /></div>
+      <div className="ph-text">
         <h1>{title}</h1>
         <p>{sub}</p>
-        {stats && stats.length > 0 && (
-          <dl className="hero-stats">
-            {stats.map((s) => (
-              <div key={s.label} data-tone={s.tone}>
-                <dt>{s.label}</dt>
-                <dd className="num">{s.value}</dd>
-              </div>
-            ))}
-          </dl>
-        )}
-        {children}
       </div>
-      {actions && <div className="hero-actions">{actions}</div>}
-      <img className="hero-art" src={art} alt="" draggable={false} />
+      {stats && stats.length > 0 && (
+        <dl className="ph-stats">
+          {stats.map((s) => (
+            <div key={s.label} data-tone={s.tone}>
+              <dd className="num">{s.value}</dd>
+              <dt>{s.label}</dt>
+            </div>
+          ))}
+        </dl>
+      )}
+      {actions && <div className="ph-actions">{actions}</div>}
+      {children}
     </header>
   );
 }

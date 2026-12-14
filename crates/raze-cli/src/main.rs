@@ -204,6 +204,12 @@ enum Cmd {
         #[command(subcommand)]
         action: LogCmd,
     },
+    /// App icons as data URLs (JSON), for tooling.
+    #[command(hide = true)]
+    Icons,
+    /// Fixed drives with capacity (JSON), for tooling.
+    #[command(hide = true)]
+    Drives,
     /// Interactive terminal UI.
     Tui,
     /// Show the saved report of an operation.
@@ -259,6 +265,8 @@ fn run(cli: Cli) -> Result<()> {
             no_packages,
             csv,
         } => cmd_list(json, csv, search, sort, all, no_packages),
+        Cmd::Icons => print_json(&raze_win::icons::icons(&inventory())),
+        Cmd::Drives => print_json(&sys::drives()),
         Cmd::Extensions { remove } => {
             let list = raze_win::extensions::list();
             if let Some(id) = remove {

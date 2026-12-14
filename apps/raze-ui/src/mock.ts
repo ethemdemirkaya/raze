@@ -92,9 +92,19 @@ const fixtures: Record<string, unknown> = {
   })),
 };
 
-export function installMock() {
+/** `?mock=real` previews with this PC's real data, dumped by the CLI into the git-ignored
+ *  `.fixtures/real.json` (never committed). */
+export async function installMock() {
   const w = window as unknown as { __TAURI_INTERNALS__?: unknown };
   if (w.__TAURI_INTERNALS__) return;
+  if (new URLSearchParams(location.search).get("mock") === "real") {
+    try {
+      const real = await (await fetch("/.fixtures/real.json")).json();
+      Object.assign(fixtures, real);
+    } catch {
+      /* fall back to the built-in sample data */
+    }
+  }
   w.__TAURI_INTERNALS__ = {
     invoke: async (cmd: string, args?: Record<string, unknown>) => {
       await new Promise((r) => setTimeout(r, 60));
@@ -102,7 +112,7 @@ export function installMock() {
       if (cmd === "clean_targets") return scan.map((x) => x.target);
       if (cmd === "clean_measure") {
         // The temp folder is the slow one on real machines; keep it slow here too.
-        if (args?.id === "user-temp") await new Promise((r) => setTimeout(r, 60_000));
+        if (args?.id === "user-temp" && new URLSearchParams(location.search).get("mock") !== "real") await new Promise((r) => setTimeout(r, 60_000));
         return scan.find((x) => x.target.id === args?.id);
       }
       if (cmd in fixtures) return fixtures[cmd];

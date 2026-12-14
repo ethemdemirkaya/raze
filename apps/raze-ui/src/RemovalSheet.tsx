@@ -172,7 +172,7 @@ export function RemovalSheet(props: Props) {
 
           {step === "confirm" && (
             <div className="stack">
-              <img className="phase-img hero" src={ill.prepare} alt="" draggable={false} />
+              <img className="phase-img prep" src={ill.prepare} alt="" draggable={false} />
               <div className="section-title" style={{ margin: "4px 0 0" }}>{t("wiz.depthQ")}</div>
               <div className="depths" role="radiogroup" aria-label={t("wiz.depthQ")}>
                 {DEPTHS.map((d) => (
