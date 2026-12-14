@@ -1,0 +1,22 @@
+[package]
+name = "raze-cli"
+description = "Raze command line: list, scan, remove, clean, trace, shred, report."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "raze"
+path = "src/main.rs"
+
+[dependencies]
+raze-core.workspace = true
+raze-win.workspace = true
+anyhow.workspace = true
+clap.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true

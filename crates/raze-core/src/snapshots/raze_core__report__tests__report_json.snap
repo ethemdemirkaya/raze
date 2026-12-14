@@ -1,0 +1,50 @@
+---
+source: crates/raze-core/src/report.rs
+expression: a.to_json()
+---
+{
+  "schema": "raze.report/1",
+  "operation": "uninstall",
+  "target": "Acme Widget",
+  "dry_run": true,
+  "depth": "moderate",
+  "totals": {
+    "items": 3,
+    "to_remove": 2,
+    "bytes_to_remove": 4096,
+    "removed": 0,
+    "failed": 0
+  },
+  "items": [
+    {
+      "kind": "folder",
+      "path": "C:\\Users\\u\\AppData\\Roaming\\Acme",
+      "size_bytes": 100,
+      "confidence": 20,
+      "action": "keep",
+      "reasons": [
+        "publisher folder shared with other installed apps"
+      ]
+    },
+    {
+      "kind": "folder",
+      "path": "C:\\Users\\u\\AppData\\Roaming\\Acme\\Widget <beta>",
+      "size_bytes": 4096,
+      "confidence": 97,
+      "action": "remove",
+      "reasons": [
+        "inside the app's install folder"
+      ]
+    },
+    {
+      "kind": "registry_key",
+      "path": "HKCU\\Software\\Acme\\Widget",
+      "size_bytes": 0,
+      "confidence": 88,
+      "action": "remove",
+      "reasons": [
+        "name matches the app exactly"
+      ]
+    }
+  ]
+}

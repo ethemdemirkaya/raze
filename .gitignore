@@ -1,0 +1,9 @@
+/target
+**/node_modules
+**/dist
+apps/raze-ui/src-tauri/target
+apps/raze-ui/src-tauri/gen
+*.db
+*.db-journal
+/reports
+.DS_Store

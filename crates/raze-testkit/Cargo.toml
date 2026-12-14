@@ -1,0 +1,12 @@
+[package]
+name = "raze-testkit"
+description = "Fixtures and fake environments for Raze tests."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+tempfile.workspace = true

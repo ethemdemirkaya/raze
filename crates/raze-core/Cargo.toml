@@ -1,0 +1,25 @@
+[package]
+name = "raze-core"
+description = "Platform-independent domain logic for Raze: models, leftover scoring, snapshot diff, journal, shred, reports."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+thiserror.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+rusqlite.workspace = true
+chrono.workspace = true
+sha2.workspace = true
+rand.workspace = true
+walkdir.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+insta.workspace = true
+raze-testkit.workspace = true
