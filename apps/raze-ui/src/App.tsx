@@ -139,9 +139,11 @@ export default function App() {
           <button className="nav-item" onClick={() => setPalette(true)} style={{ padding: "6px 0" }}>
             <Command /> {t("nav.commands")} <span className="kbd" style={{ marginLeft: "auto" }}>Ctrl K</span>
           </button>
-          {env && !env.elevated && (
+          {env && (env.elevated ? (
+            <div className="admin-badge"><ShieldCheck size={15} /> {t("nav.adminOn")}</div>
+          ) : (
             <button className="btn sm" onClick={() => api.relaunchElevated()}><ShieldCheck /> {t("nav.admin")}</button>
-          )}
+          ))}
           {systemDrive && (
             <div className="side-disk" title={t("ov.free", { free: bytes(systemDrive.free), total: bytes(systemDrive.total) })}>
               <div className="row-flex"><span>{systemDrive.root}</span><span className="grow" /><span className="num">{t("nav.freeShort", { free: bytes(systemDrive.free) })}</span></div>

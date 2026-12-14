@@ -676,3 +676,32 @@ body { font-size: 14px; }
 .confirm-dont { display: inline-flex; align-items: center; gap: 8px; margin-top: 4px; color: var(--muted); font-size: 13px; }
 .confirm-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; width: 100%; margin-top: 10px; }
 .confirm-actions .btn { justify-content: center; }
+
+/* ---- Raze select ---- */
+.select-trigger {
+  display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 10px 0 12px;
+  border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); cursor: default; text-align: left;
+}
+.select-trigger:hover { background: var(--hover); }
+.select-trigger[aria-expanded="true"] { border-color: var(--focus); box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus) 20%, transparent); }
+.select-trigger[data-danger] .select-value, .select-trigger[data-danger] .select-icon { color: var(--signal); }
+.select-value { flex: 1; white-space: nowrap; }
+.select-icon { display: inline-grid; place-items: center; color: var(--muted); flex: none; }
+.select-list {
+  position: fixed; z-index: 70; margin: 0; padding: 5px; list-style: none; max-height: 320px; overflow: auto;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); outline: none;
+  animation: select-in 120ms ease-out both;
+}
+@keyframes select-in { from { opacity: 0; transform: translateY(-4px); } }
+.select-list[style*="translateY(-100%)"] { animation: none; }
+@media (prefers-reduced-motion: reduce) { .select-list { animation: none; } }
+.select-list li { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 8px; cursor: default; }
+.select-list li[data-active] { background: var(--hover); }
+.select-list li[aria-selected="true"] b { color: var(--text); }
+.select-text { display: grid; flex: 1; gap: 1px; }
+.select-text b { font-weight: 600; }
+.select-text span { color: var(--muted); font-size: 12px; }
+.select-list li[data-danger] b, .select-list li[data-danger] .select-icon { color: var(--signal); }
+.select-check { color: var(--text); flex: none; }
+
+.admin-badge { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-radius: 8px; font-size: 12px; color: var(--ok); background: var(--ok-soft); }

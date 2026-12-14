@@ -4,6 +4,7 @@ import { api, bytes, errorText, type Depth, type Env, type Settings } from "../a
 import { Banner, Segmented, Switch, PageHero } from "../components";
 import { ill } from "../illustrations";
 import { countSkippedConfirmations, resetConfirmations, useConfirm } from "../confirm";
+import { Select } from "../Select";
 import { useT } from "../i18n";
 
 export function SettingsView({ env, toast }: { env: Env | null; toast: (msg: string) => void }) {
@@ -93,10 +94,9 @@ export function SettingsView({ env, toast }: { env: Env | null; toast: (msg: str
               <ul className="rows settings">
                 <li><div className="row-item">
                   <span className="grow"><span className="row-title">{t("set.retention")}</span><span className="row-sub">{t("set.retentionD")}</span></span>
-                  <select className="input" value={s.backup_retention_days} onChange={(e) => update({ backup_retention_days: Number(e.target.value) })} aria-label={t("set.retention")}>
-                    {[7, 14, 30, 90, 365].map((d) => <option key={d} value={d}>{t("set.days", { n: d })}</option>)}
-                    <option value={0}>{t("set.forever")}</option>
-                  </select>
+                  <Select label={t("set.retention")} value={s.backup_retention_days} minWidth={150}
+                    onChange={(v) => update({ backup_retention_days: v })}
+                    options={[...[7, 14, 30, 90, 365].map((d) => ({ value: d, label: t("set.days", { n: d }) })), { value: 0, label: t("set.forever") }]} />
                 </div></li>
                 <li><div className="row-item">
                   <span className="grow">

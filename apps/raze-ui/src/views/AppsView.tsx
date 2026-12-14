@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Download, RefreshCw, Search, Trash2, X } from "lucide-react";
+import { ArrowDownAZ, CalendarDays, Download, HardDrive, RefreshCw, Search, Trash2, X } from "lucide-react";
+import { Select } from "../Select";
 import { save } from "@tauri-apps/plugin-dialog";
 import { api, bytes, sourceLabel, type InstalledApp } from "../api";
 import { AppIcon, Empty, Spinner, PageHero } from "../components";
@@ -87,11 +88,11 @@ export function AppsView({ apps, icons, loading, onRefresh, onUninstall, focusSe
               }
             }} />
         </div>
-        <select className="input" value={sort} onChange={(e) => setSort(e.target.value as SortKey)} aria-label="Sort">
-          <option value="name">{t("apps.sort.name")}</option>
-          <option value="size">{t("apps.sort.size")}</option>
-          <option value="date">{t("apps.sort.date")}</option>
-        </select>
+        <Select label={t("apps.sortLabel")} value={sort} onChange={setSort} minWidth={170} options={[
+          { value: "name", label: t("apps.sort.name"), icon: <ArrowDownAZ size={16} /> },
+          { value: "size", label: t("apps.sort.size"), icon: <HardDrive size={16} /> },
+          { value: "date", label: t("apps.sort.date"), icon: <CalendarDays size={16} /> },
+        ]} />
         <span className="grow" />
         {loading ? <Spinner label={t("apps.loading")} /> : (
           <>
