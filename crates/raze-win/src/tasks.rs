@@ -65,6 +65,48 @@ fn split_csv_line(line: &str) -> Vec<String> {
     cols
 }
 
+/// Tasks that start at sign-in or at boot: (full task path, is_boot, enabled, command).
+/// Trigger class names (`MSFT_TaskLogonTrigger`, `MSFT_TaskBootTrigger`) are not localised,
+/// unlike `schtasks` output.
+pub fn startup_tasks() -> Vec<(String, bool, bool, String)> {
+    let script = "Get-ScheduledTask | Where-Object { $_.TaskPath -notlike '\\Microsoft\\*' } | ForEach-Object { \
+        $k = @($_.Triggers | ForEach-Object { $_.CimClass.CimClassName }); \
+        if ($k -contains 'MSFT_TaskLogonTrigger' -or $k -contains 'MSFT_TaskBootTrigger') { \
+          $a = @($_.Actions | Where-Object { $_.Execute } | Select-Object -First 1); \
+          [pscustomobject]@{ Path = $_.TaskPath + $_.TaskName; Boot = ($k -contains 'MSFT_TaskBootTrigger'); \
+            Enabled = ($_.State -ne 'Disabled'); Command = if ($a) { ('\"' + $a.Execute.Trim([char]34) + '\" ' + $a.Arguments).Trim() } else { '' } } } } \
+        | ConvertTo-Json -Compress";
+    let Ok((true, out)) = sys::powershell(script) else {
+        return Vec::new();
+    };
+    parse_startup_json(&out)
+}
+
+pub fn parse_startup_json(out: &str) -> Vec<(String, bool, bool, String)> {
+    let Ok(v) = serde_json::from_str::<serde_json::Value>(out.trim()) else {
+        return Vec::new();
+    };
+    let items = match v {
+        serde_json::Value::Array(a) => a,
+        o @ serde_json::Value::Object(_) => vec![o],
+        _ => return Vec::new(),
+    };
+    items
+        .into_iter()
+        .filter_map(|t| {
+            Some((
+                t.get("Path")?.as_str()?.to_string(),
+                t.get("Boot").and_then(|b| b.as_bool()).unwrap_or(false),
+                t.get("Enabled").and_then(|b| b.as_bool()).unwrap_or(true),
+                t.get("Command")
+                    .and_then(|c| c.as_str())
+                    .unwrap_or("")
+                    .to_string(),
+            ))
+        })
+        .collect()
+}
+
 pub fn export_xml(path: &str) -> std::io::Result<String> {
     let (ok, out) = sys::run_capture("schtasks.exe", &["/query", "/tn", path, "/xml", "ONE"])?;
     if ok {
@@ -106,6 +148,23 @@ pub fn set_enabled(path: &str, enabled: bool) -> std::io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn parses_startup_task_json() {
+        let one =
+            r#"{"Path":"\\Acme Updater","Boot":false,"Enabled":true,"Command":"\"C:\\a.exe\" /x"}"#;
+        let t = parse_startup_json(one);
+        assert_eq!(
+            t,
+            vec![(
+                r"\Acme Updater".to_string(),
+                false,
+                true,
+                r#""C:\a.exe" /x"#.to_string()
+            )]
+        );
+        assert_eq!(parse_startup_json(&format!("[{one},{one}]")).len(), 2);
+    }
 
     #[test]
     fn parses_positional_csv_and_skips_microsoft() {

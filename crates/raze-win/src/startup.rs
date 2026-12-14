@@ -111,22 +111,13 @@ pub fn list() -> Vec<Autorun> {
             ));
         }
     }
-    for t in tasks::list() {
-        // Without parsing triggers we cannot tell logon tasks apart; show updater-like tasks.
-        let leaf = t.path.rsplit('\\').next().unwrap_or("").to_lowercase();
-        if leaf.contains("update")
-            || leaf.contains("logon")
-            || leaf.contains("startup")
-            || leaf.contains("launch")
-        {
-            out.push(make(
-                t.path.clone(),
-                StartupLocation::ScheduledTaskLogon,
-                t.path.clone(),
-                t.command,
-                t.enabled,
-            ));
-        }
+    for (path, boot, enabled, command) in tasks::startup_tasks() {
+        let loc = if boot {
+            StartupLocation::ScheduledTaskBoot
+        } else {
+            StartupLocation::ScheduledTaskLogon
+        };
+        out.push(make(path.clone(), loc, path, command, enabled));
     }
     out.extend(third_party_services());
     out.sort_by(|a, b| {
