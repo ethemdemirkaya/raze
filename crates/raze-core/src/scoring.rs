@@ -107,6 +107,8 @@ pub struct Candidate {
 pub struct Score {
     pub confidence: u8,
     pub reasons: Vec<String>,
+    /// The item is inside, or points into, the app's install folder: the strongest evidence.
+    pub location: bool,
 }
 
 struct Acc {
@@ -151,6 +153,7 @@ pub fn score(fp: &Fingerprint, c: &Candidate) -> Score {
         return Score {
             confidence: 0,
             reasons: vec!["protected system location".into()],
+            location: false,
         };
     }
 
@@ -164,11 +167,14 @@ pub fn score(fp: &Fingerprint, c: &Candidate) -> Score {
     let leaf_tokens = tokens(leaf_name);
 
     // 1. Location: inside the recorded install folder is close to proof.
+    let mut location = false;
     if let Some(loc) = &fp.install_location {
         if is_under(&c.path, loc) {
             acc.signal(0.97, "inside the app's install folder");
+            location = true;
         } else if c.references.iter().any(|r| is_under(r, loc)) {
             acc.signal(0.93, "points into the app's install folder");
+            location = true;
         }
     }
 
@@ -246,6 +252,7 @@ pub fn score(fp: &Fingerprint, c: &Candidate) -> Score {
     Score {
         confidence: (raw * 100.0).round().clamp(0.0, 100.0) as u8,
         reasons: acc.reasons,
+        location,
     }
 }
 

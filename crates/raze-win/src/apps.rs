@@ -33,11 +33,7 @@ pub fn list(opts: ListOptions) -> Vec<InstalledApp> {
     collect_uninstall_key(&mut apps, reg::UNINSTALL_USER, Hive::Hkcu, Arch::Any, None);
 
     // Other users whose hives are loaded (multi-user machines, fast user switching).
-    let me = current_user_sid();
-    for sid in reg::loaded_user_sids() {
-        if Some(&sid) == me.as_ref() {
-            continue;
-        }
+    for sid in reg::other_user_sids() {
         let path = format!(r"HKU\{sid}\Software\Microsoft\Windows\CurrentVersion\Uninstall");
         collect_uninstall_key(&mut apps, &path, Hive::Hku, Arch::Any, Some(sid));
     }
@@ -58,14 +54,6 @@ pub fn list(opts: ListOptions) -> Vec<InstalledApp> {
 
     apps.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()).then(a.id.cmp(&b.id)));
     apps
-}
-
-fn current_user_sid() -> Option<String> {
-    let (ok, out) = crate::sys::run_capture("whoami.exe", &["/user", "/fo", "csv", "/nh"]).ok()?;
-    if !ok {
-        return None;
-    }
-    out.trim().rsplit(',').next().map(|s| s.trim_matches('"').to_string())
 }
 
 fn collect_uninstall_key(out: &mut Vec<InstalledApp>, base: &str, hive: Hive, view: Arch, sid: Option<String>) {

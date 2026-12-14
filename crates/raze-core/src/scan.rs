@@ -165,11 +165,17 @@ pub fn rank(found: Vec<Found>, target: &Fingerprint, others: &[Fingerprint], dep
             f.candidate.path.trim_end_matches(['\\', '/']).rsplit(['\\', '/']).next().unwrap_or(""),
         );
         // Sibling correlation: how many other installed apps would also claim this item?
+        // A claim only counts if it is at least as strong in kind as ours: another app merely
+        // sharing the name does not outweigh the item sitting in *our* install folder.
+        let own_location = score(target, &f.candidate).location;
         f.candidate.claimed_by_others = others
             .iter()
             .filter(|o| {
-                o.publisher_squashed.is_some() && o.publisher_squashed.as_deref() == Some(leaf_sq.as_str())
-                    || score(o, &f.candidate).confidence >= 60
+                if o.publisher_squashed.is_some() && o.publisher_squashed.as_deref() == Some(leaf_sq.as_str()) {
+                    return true;
+                }
+                let theirs = score(o, &f.candidate);
+                theirs.confidence >= 60 && (theirs.location || !own_location)
             })
             .count();
         let s = score(target, &f.candidate);
@@ -289,6 +295,22 @@ mod tests {
         let install_item = leftovers.iter().find(|l| l.path.ends_with("Frobnicator") && l.confidence >= 97).unwrap();
         assert_eq!(install_item.size_bytes, 1000);
         assert!(install_item.selected);
+    }
+
+    #[test]
+    fn own_install_folder_beats_a_same_named_sibling() {
+        let m = FakeMachine::new();
+        let old = m.dir("Program Files (x86)/7-Zip");
+        let new = m.dir("Program Files/7-Zip");
+        let target = app("7-Zip 22.01", "Igor Pavlov", Some(old.to_string_lossy().into()));
+        let sibling = app("7-Zip 25.00 (x64)", "Igor Pavlov", Some(new.to_string_lossy().into()));
+        let fp = Fingerprint::of(&target);
+        let found = fs_candidates(&fp, &roots(&m), Depth::Moderate);
+        let ranked = rank(found, &fp, &[Fingerprint::of(&sibling)], Depth::Moderate);
+        let mine = ranked.iter().find(|l| l.path.contains("(x86)")).expect("own folder listed");
+        assert!(mine.selected && mine.confidence >= 90, "{mine:?}");
+        // The sibling's folder must never be preselected.
+        assert!(ranked.iter().filter(|l| !l.path.contains("(x86)")).all(|l| !l.selected), "{ranked:?}");
     }
 
     #[test]

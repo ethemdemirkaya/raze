@@ -64,7 +64,7 @@ fn registry_roots(depth: Depth) -> Vec<String> {
         r"HKLM\SOFTWARE\WOW6432Node".to_string(),
         r"HKCU\Software".to_string(),
     ];
-    for sid in reg::loaded_user_sids() {
+    for sid in reg::other_user_sids() {
         r.push(format!(r"HKU\{sid}\Software"));
     }
     if depth == Depth::Advanced {

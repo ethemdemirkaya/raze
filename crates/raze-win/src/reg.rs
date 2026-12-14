@@ -134,6 +134,25 @@ pub fn loaded_user_sids() -> Vec<String> {
         .collect()
 }
 
+/// SID of the user running Raze (cached).
+pub fn current_user_sid() -> Option<String> {
+    static SID: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+    SID.get_or_init(|| {
+        let (ok, out) = crate::sys::run_capture("whoami.exe", &["/user", "/fo", "csv", "/nh"]).ok()?;
+        if !ok {
+            return None;
+        }
+        out.trim().rsplit(',').next().map(|s| s.trim_matches('"').to_string())
+    })
+    .clone()
+}
+
+/// Loaded hives of users *other* than the current one (the current one is HKCU).
+pub fn other_user_sids() -> Vec<String> {
+    let me = current_user_sid();
+    loaded_user_sids().into_iter().filter(|s| Some(s) != me.as_ref()).collect()
+}
+
 /// Profile folders from `ProfileList`, for multi-user scans: (sid, path).
 pub fn user_profiles() -> Vec<(String, String)> {
     let base = r"HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList";
