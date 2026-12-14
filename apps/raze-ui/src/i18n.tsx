@@ -3,6 +3,20 @@ import { createContext, useContext, useState, type ReactNode } from "react";
 export type Lang = "tr" | "en";
 
 const tr = {
+  "apps.lead": "Bu bilgisayara kurulu her şey. Seçin, Raze kaldırsın ve arkasını temizlesin.",
+  "ov.statApps": "Uygulama",
+  "ov.statStartup": "Açılış yükü",
+  "ov.statFreed": "Açılan alan",
+  "start.secondsShort": "sn",
+  "hero.selected": "Seçili",
+  "hero.targets": "Hedef",
+  "hero.status": "Durum",
+  "hero.measuring": "{n} hedef ölçülüyor",
+  "hero.ready": "Hazır",
+  "hero.totalSize": "Toplam boyut",
+  "hero.shown": "Gösterilen",
+  "hero.logonCost": "Oturum açılışına",
+  "hero.heavy": "Yüksek etkili",
   "nav.overview": "Genel bakış",
   "nav.groupRemove": "Kaldırma",
   "nav.groupCare": "Bakım",
@@ -314,6 +328,20 @@ const tr = {
 type Key = keyof typeof tr;
 
 const en: Record<Key, string> = {
+  "apps.lead": "Everything installed on this PC. Pick one; Raze removes it and cleans up after it.",
+  "ov.statApps": "Apps",
+  "ov.statStartup": "Startup load",
+  "ov.statFreed": "Space freed",
+  "start.secondsShort": "s",
+  "hero.selected": "Selected",
+  "hero.targets": "Targets",
+  "hero.status": "Status",
+  "hero.measuring": "{n} targets measuring",
+  "hero.ready": "Ready",
+  "hero.totalSize": "Total size",
+  "hero.shown": "Shown",
+  "hero.logonCost": "At sign-in",
+  "hero.heavy": "High impact",
   "nav.overview": "Overview",
   "nav.groupRemove": "Remove",
   "nav.groupCare": "Maintain",

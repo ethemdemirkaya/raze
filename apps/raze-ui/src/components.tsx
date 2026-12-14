@@ -201,3 +201,38 @@ export function useAsync<T>(fn: () => Promise<T>, deps: unknown[] = []) {
   }, [...deps, tick]);
   return { data, error, loading, reload: () => setTick((t) => t + 1), setData };
 }
+
+export type HeroStat = { label: string; value: ReactNode; tone?: "ok" | "signal" };
+
+/** The header band every screen opens with: what this screen is, the numbers that matter on it,
+ *  its main actions, and the screen's illustration. */
+export function PageHero({ title, sub, art, stats, actions, children }: {
+  title: string;
+  sub: string;
+  art: string;
+  stats?: HeroStat[];
+  actions?: ReactNode;
+  children?: ReactNode;
+}) {
+  return (
+    <header className="hero">
+      <div className="hero-text">
+        <h1>{title}</h1>
+        <p>{sub}</p>
+        {stats && stats.length > 0 && (
+          <dl className="hero-stats">
+            {stats.map((s) => (
+              <div key={s.label} data-tone={s.tone}>
+                <dt>{s.label}</dt>
+                <dd className="num">{s.value}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
+        {children}
+      </div>
+      {actions && <div className="hero-actions">{actions}</div>}
+      <img className="hero-art" src={art} alt="" draggable={false} />
+    </header>
+  );
+}

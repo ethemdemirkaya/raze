@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { ask } from "@tauri-apps/plugin-dialog";
 import { FolderOpen } from "lucide-react";
 import { api, bytes, errorText, type Depth, type Env, type Settings } from "../api";
-import { Banner, Segmented, Switch } from "../components";
+import { Banner, Segmented, Switch, PageHero } from "../components";
+import { ill } from "../illustrations";
 import { useT } from "../i18n";
 
 export function SettingsView({ env, toast }: { env: Env | null; toast: (msg: string) => void }) {
@@ -36,12 +37,7 @@ export function SettingsView({ env, toast }: { env: Env | null; toast: (msg: str
 
   return (
     <div className="page">
-      <header className="page-head">
-        <div>
-          <h1>{t("set.title")}</h1>
-          <p>{t("set.sub")}</p>
-        </div>
-      </header>
+      <PageHero title={t("set.title")} sub={t("set.sub")} art={ill.settingsHero} />
       <div className="page-body">
         {error && <Banner kind="error">{error}</Banner>}
         {s && (

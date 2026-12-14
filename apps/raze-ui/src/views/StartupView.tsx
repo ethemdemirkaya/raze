@@ -1,7 +1,8 @@
 import { useMemo, useState } from "react";
 import { ChevronDown, RefreshCw } from "lucide-react";
 import { api, errorText, type Autorun, type StartupLocation } from "../api";
-import { Banner, Empty, Segmented, Switch, useAsync } from "../components";
+import { Banner, Empty, Segmented, Switch, useAsync, PageHero } from "../components";
+import { ill } from "../illustrations";
 import { useT, type Lang } from "../i18n";
 import { SkeletonRows } from "./CleanerView";
 
@@ -56,23 +57,18 @@ export function StartupView() {
 
   return (
     <div className="page">
-      <header className="page-head">
-        <div>
-          <h1>{t("start.title")}</h1>
-          <p>{t("start.lead")}</p>
-        </div>
-        <button className="btn ghost" onClick={list.reload} disabled={list.loading}><RefreshCw /> {t("apps.refresh")}</button>
-      </header>
+      <PageHero title={t("start.title")} sub={t("start.lead")} art={ill.startupHero}
+        stats={[
+          { label: t("hero.logonCost"), value: `${(cost / 1000).toLocaleString(lang, { maximumFractionDigits: 1 })} ${t("start.secondsShort")}` },
+          { label: t("start.on"), value: enabled.length },
+          { label: t("hero.heavy"), value: items.filter((a) => a.entry.enabled && a.impact.level === "high").length, tone: "signal" },
+        ]}
+        actions={<button className="btn" onClick={list.reload} disabled={list.loading}><RefreshCw /> {t("apps.refresh")}</button>} />
 
       <div className="page-body">
         {error && <Banner kind="error">{error}</Banner>}
 
-        <div className="summary-line">
-          <span>
-            {t("start.cost", { n: enabled.length })}{" "}
-            <b className="num">{(cost / 1000).toLocaleString(lang, { maximumFractionDigits: 1 })} {t("start.seconds")}</b>
-          </span>
-          <span className="grow" />
+        <div className="filter-line">
           <Segmented label={t("start.filter")} value={filter} onChange={setFilter} options={[
             { value: "all", label: t("start.all") }, { value: "on", label: t("start.on") }, { value: "off", label: t("start.off") },
           ]} />

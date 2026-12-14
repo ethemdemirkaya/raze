@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ask, save } from "@tauri-apps/plugin-dialog";
 import { Brush, Download, MoreHorizontal, Puzzle, RefreshCw, Trash2, Undo2, Hammer, History as HistoryIcon } from "lucide-react";
 import { api, bytes, errorText, type Operation } from "../api";
-import { Banner, Empty, useAsync } from "../components";
+import { Banner, Empty, useAsync, PageHero } from "../components";
 import { useT } from "../i18n";
 import { ill } from "../illustrations";
 import { targetName } from "../targets";
@@ -87,30 +87,23 @@ export function HistoryView({ toast }: { toast: (msg: string) => void }) {
 
   return (
     <div className="page">
-      <header className="page-head">
-        <div>
-          <h1>{t("hist.title")}</h1>
-          <p>{t("hist.sub")}</p>
-        </div>
-        <button className="btn ghost" onClick={reload} title={t("apps.refresh")}><RefreshCw /> {t("apps.refresh")}</button>
-      </header>
+      <PageHero title={t("hist.title")} sub={t("hist.sub")} art={ill.historyEmpty}
+        stats={s && s.operations > 0 ? [
+          { label: t("hist.reclaimed"), value: bytes(s.lifetime_bytes) || "0 B", tone: "ok" },
+          { label: t("hist.ops"), value: s.operations.toLocaleString(lang) },
+          { label: t("hist.items"), value: s.items_removed.toLocaleString(lang) },
+        ] : []}
+        actions={<button className="btn" onClick={reload}><RefreshCw /> {t("apps.refresh")}</button>} />
 
       <div className="page-body">
         {error && <Banner kind="error"><span style={{ whiteSpace: "pre-wrap" }}>{error}</span></Banner>}
 
-        {s && s.operations > 0 && (
-          <div className="summary-line">
-            <span>
-              {t("hist.freedLead")} <b className="num ok-text">{bytes(s.lifetime_bytes) || "0 B"}</b>{" "}
-              <span className="muted num">· {t("hist.opsItems", { ops: s.operations, items: s.items_removed.toLocaleString(lang) })}</span>
-            </span>
-            <span className="grow" />
-            {previews > 0 && (
+        {previews > 0 && (
+          <div className="filter-line">
               <label className="select-all">
                 <input type="checkbox" className="check" checked={showPreviews} onChange={(e) => setShowPreviews(e.target.checked)} />
                 {t("hist.showPreviews", { n: previews })}
               </label>
-            )}
           </div>
         )}
 
@@ -164,26 +157,48 @@ export function HistoryView({ toast }: { toast: (msg: string) => void }) {
 
 type MenuItem = { label: string; icon: React.ReactNode; run: () => void; danger?: boolean };
 
-/** A small overflow menu for actions that are needed rarely. */
+/** A small overflow menu for rare actions. It is positioned against the viewport (not inside
+ *  its row), so a card's rounded clipping can never cut it off, and it opens upward when there
+ *  is no room below. */
 function RowMenu({ items }: { items: MenuItem[] }) {
   const { t } = useT();
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState<{ top: number; right: number; up: boolean } | null>(null);
+  const btn = useRef<HTMLButtonElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+
   useEffect(() => {
-    if (!open) return;
-    const close = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
+    if (!pos) return;
+    const close = (e: Event) => {
+      if (e.type === "mousedown" && (list.current?.contains(e.target as Node) || btn.current?.contains(e.target as Node))) return;
+      setPos(null);
+    };
     window.addEventListener("mousedown", close);
-    return () => window.removeEventListener("mousedown", close);
-  }, [open]);
+    window.addEventListener("scroll", close, true);
+    window.addEventListener("resize", close);
+    return () => {
+      window.removeEventListener("mousedown", close);
+      window.removeEventListener("scroll", close, true);
+      window.removeEventListener("resize", close);
+    };
+  }, [pos]);
+
+  function toggle() {
+    if (pos) return setPos(null);
+    const r = btn.current!.getBoundingClientRect();
+    const up = window.innerHeight - r.bottom < 40 * items.length + 24;
+    setPos({ top: up ? r.top - 6 : r.bottom + 6, right: window.innerWidth - r.right, up });
+  }
+
   return (
-    <div className="menu" ref={ref} onKeyDown={(e) => e.key === "Escape" && setOpen(false)}>
-      <button className="btn sm ghost icon-only" aria-haspopup="menu" aria-expanded={open} aria-label={t("hist.more")} onClick={() => setOpen(!open)}>
+    <div className="menu" onKeyDown={(e) => e.key === "Escape" && setPos(null)}>
+      <button ref={btn} className="btn sm ghost icon-only" aria-haspopup="menu" aria-expanded={!!pos} aria-label={t("hist.more")} onClick={toggle}>
         <MoreHorizontal size={18} strokeWidth={2.75} />
       </button>
-      {open && (
-        <div className="menu-list" role="menu">
+      {pos && (
+        <div ref={list} className="menu-list" role="menu" data-up={pos.up || undefined}
+          style={{ position: "fixed", top: pos.top, right: pos.right, transform: pos.up ? "translateY(-100%)" : undefined }}>
           {items.map((it) => (
-            <button key={it.label} role="menuitem" className={it.danger ? "danger-text" : undefined} onClick={() => { setOpen(false); it.run(); }}>
+            <button key={it.label} role="menuitem" className={it.danger ? "danger-text" : undefined} onClick={() => { setPos(null); it.run(); }}>
               {it.icon} {it.label}
             </button>
           ))}

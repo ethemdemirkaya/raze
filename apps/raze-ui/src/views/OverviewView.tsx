@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { ArrowRight, HardDrive, History as HistoryIcon, Rocket, Trash2 } from "lucide-react";
 import { api, bytes, type Autorun, type Drive, type Env, type InstalledApp, type Operation } from "../api";
 import { defaultReclaimable, measureAll, useCleanStore } from "../cleanStore";
-import { AppIcon, Spinner } from "../components";
+import { AppIcon, Spinner, PageHero } from "../components";
 import { ill } from "../illustrations";
 import { useT } from "../i18n";
 
@@ -42,12 +42,12 @@ export function OverviewView({ env, apps, icons, go, onUninstall }: {
 
   return (
     <div className="page">
-      <header className="page-head">
-        <div>
-          <h1>{t("ov.title")}</h1>
-          <p>{t("ov.sub")}</p>
-        </div>
-      </header>
+      <PageHero title={t("ov.title")} sub={t("ov.sub")} art={ill.overviewHero}
+        stats={[
+          { label: t("ov.statApps"), value: apps.length.toLocaleString(lang) },
+          { label: t("ov.statStartup"), value: startup ? `${sec(startupCost)} ${t("start.secondsShort")}` : "…" },
+          { label: t("ov.statFreed"), value: bytes(freed) || "0 B", tone: "ok" },
+        ]} />
       <div className="page-body">
         <section className="ov-hero">
           <img src={ill.cleanHero} alt="" className="ov-hero-art" draggable={false} />

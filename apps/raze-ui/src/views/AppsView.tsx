@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Download, RefreshCw, Search, Trash2 } from "lucide-react";
 import { save } from "@tauri-apps/plugin-dialog";
 import { api, bytes, sourceLabel, type InstalledApp } from "../api";
-import { AppIcon, Empty, Spinner } from "../components";
+import { AppIcon, Empty, Spinner, PageHero } from "../components";
 import { useT } from "../i18n";
 import { ill } from "../illustrations";
 
@@ -39,7 +39,6 @@ export function AppsView({ apps, icons, loading, onRefresh, onUninstall, focusSe
   }, [apps, q, sort, lang]);
 
   const selected = apps.find((a) => a.id === selectedId) ?? null;
-  const totalSize = shown.reduce((s, a) => s + (a.size_bytes ?? 0), 0);
   const batch = apps.filter((a) => checked.has(a.id));
 
   function toggle(id: string) {
@@ -64,17 +63,18 @@ export function AppsView({ apps, icons, loading, onRefresh, onUninstall, focusSe
 
   return (
     <>
-      <div className="head">
-        <h1>{t("apps.title")}</h1>
-        <span className="sub num">{t("apps.count", { n: shown.length, size: bytes(totalSize) })}</span>
-        <span className="spacer" />
-        {batch.length > 0 && (
+      <PageHero title={t("apps.title")} sub={t("apps.lead")} art={ill.appsHero}
+        stats={[
+          { label: t("ov.statApps"), value: apps.length.toLocaleString(lang) },
+          { label: t("hero.totalSize"), value: bytes(apps.reduce((n, a) => n + (a.size_bytes ?? 0), 0)) || "0 B" },
+          { label: t("hero.shown"), value: shown.length.toLocaleString(lang) },
+        ]}
+        actions={batch.length > 0 ? (
           <>
-            <button className="btn ghost" onClick={() => setChecked(new Set())}>{t("apps.clear")}</button>
+            <button className="btn" onClick={() => setChecked(new Set())}>{t("apps.clear")}</button>
             <button className="btn danger" onClick={() => onUninstall(batch)}><Trash2 /> {t("apps.batch", { n: batch.length })}</button>
           </>
-        )}
-      </div>
+        ) : undefined} />
       <div className="toolbar">
         <div className="search">
           <Search />

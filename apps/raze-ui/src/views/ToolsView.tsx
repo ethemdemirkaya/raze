@@ -3,7 +3,8 @@ import { ask, open, save } from "@tauri-apps/plugin-dialog";
 import { listen } from "@tauri-apps/api/event";
 import { Crosshair, Download, Eraser, Files, Flame, Hammer, MousePointerClick, Puzzle, Radar, Trash2, Undo2, Upload } from "lucide-react";
 import { api, bytes, errorText, type BrowserExtension, type Change, type DuplicateGroup, type InstallLog, type InstalledApp, type LiveBatch, type Leftover, type TraceSummary } from "../api";
-import { AppIcon, Banner, Spinner } from "../components";
+import { AppIcon, Banner, Spinner, PageHero } from "../components";
+import { ill } from "../illustrations";
 import { useT } from "../i18n";
 
 type Review = (app: InstalledApp, items: Leftover[], kind: string) => void;
@@ -31,12 +32,7 @@ export function ToolsView({ icons, onUninstall, onReview, toast }: {
 
   return (
     <div className="page">
-      <header className="page-head">
-        <div>
-          <h1>{t("tools.title")}</h1>
-          <p>{t("tools.sub")}</p>
-        </div>
-      </header>
+      <PageHero title={t("tools.title")} sub={t("tools.sub")} art={ill.toolsHero} />
       <div className="tools">
         <nav className="tool-nav" aria-label={t("tools.title")}>
           {tools.map((x) => (

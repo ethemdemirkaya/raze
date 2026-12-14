@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { Eraser, Globe, Lock, RefreshCw, Trash } from "lucide-react";
 import { api, bytes, errorText, type CleanTarget, type Env, type TargetSummary } from "../api";
-import { Banner, Spinner } from "../components";
+import { Banner, Spinner, PageHero } from "../components";
+import { ill } from "../illustrations";
 import { useT, type TKey } from "../i18n";
 import { measureAll, useCleanStore } from "../cleanStore";
 import { TARGETS } from "../targets";
@@ -72,13 +73,13 @@ export function CleanerView({ env, toast }: { env: Env | null; toast: (msg: stri
 
   return (
     <div className="page">
-      <header className="page-head">
-        <div>
-          <h1>{t("clean.title")}</h1>
-          <p>{t("clean.sub")}</p>
-        </div>
-        <button className="btn ghost" onClick={() => measure(true)} disabled={scanning || busy}><RefreshCw /> {t("clean.rescan")}</button>
-      </header>
+      <PageHero title={t("clean.title")} sub={t("clean.sub")} art={ill.cleanHero}
+        stats={[
+          { label: t("hero.selected"), value: bytes(total) || "0 B", tone: "ok" },
+          { label: t("hero.targets"), value: chosen.length },
+          { label: t("hero.status"), value: scanning ? t("hero.measuring", { n: pending.size }) : t("hero.ready") },
+        ]}
+        actions={<button className="btn" onClick={() => measure(true)} disabled={scanning || busy}><RefreshCw /> {t("clean.rescan")}</button>} />
 
       <div className="page-body">
         {result && (
