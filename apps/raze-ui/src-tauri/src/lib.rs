@@ -274,7 +274,7 @@ async fn remove_leftovers(
             &ops::RemoveOptions {
                 disposal,
                 dry_run,
-                restore_point: sys::is_elevated() && raze_win::settings::load().restore_points,
+                restore_point: false,
             },
         )
         .map_err(err)?;
@@ -583,6 +583,20 @@ async fn find_duplicates(dirs: Vec<String>) -> Res<Vec<raze_core::dedupe::Duplic
     .await
 }
 
+/// Ask Windows for a restore point in the background. The wizard calls this when the user
+/// starts an uninstall, so the (often 10-60 s) restore point is made while the vendor
+/// uninstaller and the scan run, and never delays the removal itself. Raze's own per-operation
+/// backup is what Undo relies on either way.
+#[tauri::command]
+fn restore_point_start(description: String) {
+    if !sys::is_elevated() || !raze_win::settings::load().restore_points {
+        return;
+    }
+    std::thread::spawn(move || {
+        let _ = raze_win::restore::create(&description);
+    });
+}
+
 #[tauri::command]
 async fn drives() -> Res<Vec<sys::Drive>> {
     blocking(|| Ok(sys::drives())).await
@@ -741,6 +755,7 @@ pub fn run() {
             clean_targets,
             settings_get,
             drives,
+            restore_point_start,
             settings_set,
             purge_all_backups,
             open_folder,

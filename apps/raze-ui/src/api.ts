@@ -174,6 +174,7 @@ export const api = {
   relaunchElevated: () => invoke<void>("relaunch_elevated"),
   listApps: (includePackages = true, includeSystem = false) =>
     invoke<InstalledApp[]>("list_apps", { includePackages, includeSystem }),
+  restorePointStart: (description: string) => invoke<void>("restore_point_start", { description }),
   drives: () => invoke<Drive[]>("drives"),
   settingsGet: () => invoke<Settings>("settings_get"),
   settingsSet: (settings: Settings) => invoke<void>("settings_set", { settings }),

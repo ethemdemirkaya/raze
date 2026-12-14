@@ -79,9 +79,32 @@ pub fn is_turkish() -> bool {
     lang & 0x3ff == 0x1f
 }
 
+/// Whether this process runs with an elevated (administrator) token.
 pub fn is_elevated() -> bool {
-    // SAFETY: no arguments; returns a BOOL.
-    unsafe { windows::Win32::UI::Shell::IsUserAnAdmin().as_bool() }
+    use windows::Win32::Foundation::{CloseHandle, HANDLE};
+    use windows::Win32::Security::{
+        GetTokenInformation, TokenElevation, TOKEN_ELEVATION, TOKEN_QUERY,
+    };
+    use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
+    // SAFETY: queries our own token into a correctly sized struct; the handle is closed.
+    unsafe {
+        let mut token = HANDLE::default();
+        if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token).is_err() {
+            return false;
+        }
+        let mut elevation = TOKEN_ELEVATION::default();
+        let mut len = 0u32;
+        let ok = GetTokenInformation(
+            token,
+            TokenElevation,
+            Some(&mut elevation as *mut _ as *mut core::ffi::c_void),
+            std::mem::size_of::<TOKEN_ELEVATION>() as u32,
+            &mut len,
+        )
+        .is_ok();
+        let _ = CloseHandle(token);
+        ok && elevation.TokenIsElevated != 0
+    }
 }
 
 /// Relaunch the current executable elevated through UAC with the given arguments.

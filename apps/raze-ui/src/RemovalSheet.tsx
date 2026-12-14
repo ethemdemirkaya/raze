@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { save } from "@tauri-apps/plugin-dialog";
-import { ArrowRight, Check, ClipboardList, PackageX, Settings2 } from "lucide-react";
+import { ArchiveRestore, ArrowRight, Check, ClipboardList, Flame, PackageX, Settings2, Trash2 } from "lucide-react";
 import {
   api, bytes, errorText, type Depth, type Disposal, type InstalledApp, type Leftover, type Report, type ShredMethod,
 } from "./api";
@@ -8,6 +8,7 @@ import { ArtDepth } from "./art";
 import { ill } from "./illustrations";
 import { AppIcon, Banner, LeftoverReview, Spinner } from "./components";
 import { useConfirm } from "./confirm";
+import { Select } from "./Select";
 import { useT, type TKey } from "./i18n";
 
 type Step = "confirm" | "uninstalling" | "scanning" | "review" | "removing" | "done";
@@ -82,6 +83,7 @@ export function RemovalSheet(props: Props) {
   }
 
   async function start() {
+    api.restorePointStart(`before removing ${app.name}`).catch(() => {});
     setError(null);
     setNote(null);
     if (!plan?.command) return scan();
@@ -263,11 +265,11 @@ export function RemovalSheet(props: Props) {
           )}
           {(step === "review" || step === "removing") && (
             <>
-              <select className="input" value={disposalKind} aria-label={t("wiz.how")} onChange={(e) => setDisposalKind(e.target.value as typeof disposalKind)}>
-                <option value="backup">{t("wiz.backup")}</option>
-                <option value="delete">{t("wiz.delete")}</option>
-                <option value="shred">{t("wiz.shred")}</option>
-              </select>
+              <Select label={t("wiz.how")} value={disposalKind} onChange={setDisposalKind} minWidth={300} options={[
+                { value: "backup", label: t("wiz.backup"), description: t("wiz.backupD"), icon: <ArchiveRestore size={16} /> },
+                { value: "delete", label: t("wiz.delete"), description: t("wiz.deleteD"), icon: <Trash2 size={16} /> },
+                { value: "shred", label: t("wiz.shred"), description: t("wiz.shredD"), icon: <Flame size={16} />, danger: true },
+              ]} />
               <span className="grow muted num">{t("wiz.selected", { n: selected.length, size: bytes(selectedBytes) })}</span>
               <button className="btn" disabled={step === "removing" || !items.length} onClick={() => remove(true)}>{t("wiz.preview")}</button>
               {!items.length ? (
