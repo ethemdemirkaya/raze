@@ -10,7 +10,10 @@ fn raze(args: &[&str]) -> (bool, String) {
         .env("LOCALAPPDATA", &tmp)
         .output()
         .expect("run raze");
-    (out.status.success(), String::from_utf8_lossy(&out.stdout).into_owned())
+    (
+        out.status.success(),
+        String::from_utf8_lossy(&out.stdout).into_owned(),
+    )
 }
 
 #[test]
@@ -36,7 +39,9 @@ fn list_is_json_array_of_apps() {
     let v: serde_json::Value = serde_json::from_str(&out).unwrap();
     let apps = v.as_array().unwrap();
     assert!(!apps.is_empty());
-    assert!(apps.iter().all(|a| a["name"].is_string() && a["id"].is_string()));
+    assert!(apps
+        .iter()
+        .all(|a| a["name"].is_string() && a["id"].is_string()));
 }
 
 #[test]
@@ -52,7 +57,8 @@ fn forced_dry_run_writes_a_report_and_removes_nothing() {
         report.to_str().unwrap(),
     ]);
     assert!(ok);
-    let r: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&report).unwrap()).unwrap();
+    let r: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&report).unwrap()).unwrap();
     assert_eq!(r["schema"], "raze.report/1");
     assert_eq!(r["dry_run"], true);
 }
