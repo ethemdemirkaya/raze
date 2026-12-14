@@ -1,70 +1,84 @@
-import { useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { ask, open } from "@tauri-apps/plugin-dialog";
-import { Crosshair, Files, Flame, Hammer } from "lucide-react";
-import { api, bytes, errorText, type Depth, type DuplicateGroup, type InstalledApp, type Leftover, type ShredMethod } from "../api";
-import { Banner, Segmented, Spinner } from "../components";
+import { ChevronDown, Crosshair, Files, Flame, Hammer, Radar, Undo2 } from "lucide-react";
+import { api, bytes, errorText, type Change, type DuplicateGroup, type InstalledApp, type Leftover, type TraceSummary } from "../api";
+import { AppIcon, Banner, Spinner } from "../components";
+import { useT } from "../i18n";
 
-export function ToolsView({ onUninstall, onReview, toast }: {
+type Review = (app: InstalledApp, items: Leftover[], kind: string) => void;
+
+export function ToolsView({ icons, onUninstall, onReview, toast }: {
+  icons: Record<string, string>;
   onUninstall: (apps: InstalledApp[]) => void;
-  onReview: (app: InstalledApp, items: Leftover[], kind: string) => void;
+  onReview: Review;
   toast: (msg: string) => void;
 }) {
+  const { t } = useT();
   return (
     <>
       <div className="head">
-        <h1>Tools</h1>
-        <span className="sub">For the apps and files the list can't handle.</span>
+        <h1>{t("tools.title")}</h1>
+        <span className="sub">{t("tools.sub")}</span>
       </div>
       <div className="content">
-        <div className="stack" style={{ maxWidth: 860 }}>
-          <Hunter onUninstall={onUninstall} />
-          <Forced onReview={onReview} />
-          <Shredder toast={toast} />
-          <Dupes />
+        <div className="stack" style={{ maxWidth: 820 }}>
+          <Tool icon={<Crosshair />} title={t("tools.hunter")} desc={t("tools.hunterD")} open><Hunter icons={icons} onUninstall={onUninstall} /></Tool>
+          <Tool icon={<Hammer />} title={t("tools.forced")} desc={t("tools.forcedD")}><Forced onReview={onReview} /></Tool>
+          <Tool icon={<Radar />} title={t("tools.trace")} desc={t("tools.traceD")}><Trace onReview={onReview} /></Tool>
+          <Tool icon={<Flame />} title={t("tools.shred")} desc={t("tools.shredD")}><Shredder toast={toast} /></Tool>
+          <Tool icon={<Files />} title={t("tools.dupes")} desc={t("tools.dupesD")}><Dupes /></Tool>
         </div>
       </div>
     </>
   );
 }
 
-function Hunter({ onUninstall }: { onUninstall: (apps: InstalledApp[]) => void }) {
-  const [path, setPath] = useState("");
-  const [hit, setHit] = useState<InstalledApp | null | undefined>(undefined);
-
-  async function pick() {
-    const p = await open({ multiple: false });
-    if (typeof p === "string") {
-      setPath(p);
-      setHit(await api.hunt(p));
-    }
-  }
-
+/** A collapsible tool card: one line until you need it. */
+function Tool({ icon, title, desc, open: initiallyOpen, children }: { icon: ReactNode; title: string; desc: string; open?: boolean; children: ReactNode }) {
+  const [open, setOpen] = useState(!!initiallyOpen);
   return (
-    <section className="card stack">
-      <div className="row-flex"><Crosshair size={18} /><b className="grow">Hunter</b></div>
-      <div className="muted">Point at any file, shortcut or program and Raze finds the app it belongs to. Handy for tray icons and apps missing from the list under another name.</div>
-      <div className="row-flex">
-        <input className="input grow mono" placeholder="C:\Path\to\program.exe" value={path} onChange={(e) => setPath(e.target.value)}
-          onKeyDown={async (e) => e.key === "Enter" && setHit(await api.hunt(path))} aria-label="File to identify" />
-        <button className="btn" onClick={pick}>Browse…</button>
-        <button className="btn primary" disabled={!path} onClick={async () => setHit(await api.hunt(path))}>Identify</button>
-      </div>
-      {hit === null && <Banner kind="info">No installed app owns this path. Use Forced removal below.</Banner>}
-      {hit && (
-        <div className="row-flex">
-          <div className="grow"><b>{hit.name}</b> <span className="muted">{hit.publisher}</span></div>
-          <button className="btn danger" onClick={() => onUninstall([hit])}>Uninstall</button>
-        </div>
-      )}
+    <section className="card tool" data-open={open || undefined}>
+      <button className="tool-head" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <span className="tool-icon">{icon}</span>
+        <span className="grow"><b>{title}</b><span className="muted">{desc}</span></span>
+        <ChevronDown className="chev" />
+      </button>
+      {open && <div className="tool-body stack">{children}</div>}
     </section>
   );
 }
 
-function Forced({ onReview }: { onReview: (app: InstalledApp, items: Leftover[], kind: string) => void }) {
+function Hunter({ icons, onUninstall }: { icons: Record<string, string>; onUninstall: (apps: InstalledApp[]) => void }) {
+  const { t } = useT();
+  const [path, setPath] = useState("");
+  const [hit, setHit] = useState<InstalledApp | null | undefined>(undefined);
+  const find = async (p: string) => setHit(await api.hunt(p));
+
+  return (
+    <>
+      <div className="row-flex">
+        <input className="input grow mono" placeholder="C:\…\program.exe" value={path} onChange={(e) => setPath(e.target.value)}
+          onKeyDown={(e) => e.key === "Enter" && find(path)} aria-label={t("tools.hunter")} />
+        <button className="btn" onClick={async () => { const p = await open({ multiple: false }); if (typeof p === "string") { setPath(p); find(p); } }}>{t("tools.browse")}</button>
+        <button className="btn primary" disabled={!path} onClick={() => find(path)}>{t("tools.identify")}</button>
+      </div>
+      {hit === null && <Banner kind="info">{t("tools.noOwner")}</Banner>}
+      {hit && (
+        <div className="row-flex found">
+          <AppIcon src={icons[hit.id]} name={hit.name} />
+          <div className="grow"><b>{hit.name}</b> <span className="muted">{hit.publisher}</span></div>
+          <button className="btn danger" onClick={() => onUninstall([hit])}>{t("apps.uninstall")}</button>
+        </div>
+      )}
+    </>
+  );
+}
+
+function Forced({ onReview }: { onReview: Review }) {
+  const { t } = useT();
   const [name, setName] = useState("");
   const [folder, setFolder] = useState("");
   const [publisher, setPublisher] = useState("");
-  const [depth, setDepth] = useState<Depth>("advanced");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -72,7 +86,7 @@ function Forced({ onReview }: { onReview: (app: InstalledApp, items: Leftover[],
     setBusy(true);
     setError(null);
     try {
-      const [app, items] = await api.scanForced(name, folder, publisher, depth);
+      const [app, items] = await api.scanForced(name, folder, publisher, "advanced");
       onReview(app, items, "forced");
     } catch (e) {
       setError(errorText(e));
@@ -82,30 +96,113 @@ function Forced({ onReview }: { onReview: (app: InstalledApp, items: Leftover[],
   }
 
   return (
-    <section className="card stack">
-      <div className="row-flex"><Hammer size={18} /><b className="grow">Forced removal</b></div>
-      <div className="muted">For broken, half-installed or never-registered apps: Raze skips the uninstaller and hunts traces by name, folder and publisher.</div>
+    <>
       {error && <Banner kind="error">{error}</Banner>}
       <div className="row-flex">
-        <input className="input grow" placeholder="App name (required)" value={name} onChange={(e) => setName(e.target.value)} aria-label="App name" />
-        <input className="input grow" placeholder="Publisher (optional)" value={publisher} onChange={(e) => setPublisher(e.target.value)} aria-label="Publisher" />
+        <input className="input grow" placeholder={t("tools.name")} value={name} onChange={(e) => setName(e.target.value)} aria-label={t("tools.name")} />
+        <input className="input grow" placeholder={t("tools.pub")} value={publisher} onChange={(e) => setPublisher(e.target.value)} aria-label={t("tools.pub")} />
       </div>
       <div className="row-flex">
-        <input className="input grow mono" placeholder="Install folder (optional)" value={folder} onChange={(e) => setFolder(e.target.value)} aria-label="Install folder" />
-        <button className="btn" onClick={async () => { const p = await open({ directory: true }); if (typeof p === "string") setFolder(p); }}>Browse…</button>
+        <input className="input grow mono" placeholder={t("tools.folder")} value={folder} onChange={(e) => setFolder(e.target.value)} aria-label={t("tools.folder")} />
+        <button className="btn" onClick={async () => { const p = await open({ directory: true }); if (typeof p === "string") setFolder(p); }}>{t("tools.browse")}</button>
+        <button className="btn danger" disabled={name.trim().length < 2 || busy} onClick={run}>{busy ? <Spinner /> : null} {t("tools.find")}</button>
       </div>
-      <div className="row-flex">
-        <Segmented label="Depth" value={depth} onChange={setDepth} options={[{ value: "safe", label: "Safe" }, { value: "moderate", label: "Moderate" }, { value: "advanced", label: "Advanced" }]} />
-        <span className="grow" />
-        <button className="btn danger" disabled={name.trim().length < 2 || busy} onClick={run}>{busy ? <Spinner /> : null} Find traces</button>
-      </div>
-    </section>
+    </>
+  );
+}
+
+function Trace({ onReview }: { onReview: Review }) {
+  const { t } = useT();
+  const [traces, setTraces] = useState<TraceSummary[]>([]);
+  const [label, setLabel] = useState("");
+  const [installer, setInstaller] = useState<string | null>(null);
+  const [pending, setPending] = useState<number | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [roots, setRoots] = useState<Change[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const reload = () => api.traces().then(setTraces);
+
+  useEffect(() => { api.tracePending().then(setPending); reload(); }, []);
+
+  async function begin() {
+    setBusy(true);
+    setError(null);
+    setRoots(null);
+    try {
+      setPending(await api.traceBegin(label || "Kurulum", installer ?? undefined));
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function finish() {
+    setBusy(true);
+    try {
+      const [, r] = await api.traceFinish();
+      setRoots(r);
+      setPending(null);
+      reload();
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function rollback(tr: TraceSummary) {
+    const items = await api.rollbackItems(tr.id);
+    onReview({
+      id: `trace:${tr.id}`, name: tr.label, version: null, publisher: null, install_date: null, install_location: null,
+      uninstall_command: null, quiet_uninstall_command: null, size_bytes: null, arch: "any",
+      source: { kind: "registry", hive: "HKLM", view: "any", key: "" }, icon_path: null, system_component: false, user_scope: null,
+    }, items, "rollback");
+  }
+
+  return (
+    <>
+      {error && <Banner kind="error">{error}</Banner>}
+      {pending == null ? (
+        <>
+          <div className="row-flex">
+            <input className="input grow" placeholder={t("tools.traceLabel")} value={label} onChange={(e) => setLabel(e.target.value)} aria-label={t("tools.traceLabel")} />
+            <button className="btn" onClick={async () => {
+              const p = await open({ multiple: false, filters: [{ name: "Installer", extensions: ["exe", "msi", "msix", "appx"] }] });
+              if (typeof p === "string") { setInstaller(p); if (!label) setLabel(p.split(/[\\/]/).pop() ?? p); }
+            }}>{t("tools.traceChoose")}</button>
+            <button className="btn primary" disabled={busy} onClick={begin}>{busy ? <Spinner /> : null} {t("tools.traceStart")}</button>
+          </div>
+          {installer && <div className="mono muted">{installer}</div>}
+          <div className="faint" style={{ fontSize: 12 }}>{t("tools.traceNote")}</div>
+        </>
+      ) : (
+        <div className="row-flex">
+          <Spinner />
+          <span className="grow">{t("tools.tracing", { id: pending })}</span>
+          <button className="btn primary" disabled={busy} onClick={finish}>{busy ? <Spinner /> : null} {t("tools.traceDone")}</button>
+        </div>
+      )}
+      {roots && <Banner kind="ok">{t("tools.traceRecorded", { n: roots.length })}</Banner>}
+      {traces.length > 0 && (
+        <div>
+          <div className="section-title">{t("tools.traces")}</div>
+          {traces.map((tr) => (
+            <div key={tr.id} className="row-flex" style={{ padding: "6px 0", borderTop: "1px solid var(--line)" }}>
+              <b className="grow trunc">{tr.label}</b>
+              <span className="muted num">{t("tools.changes", { n: tr.changes })}</span>
+              <button className="btn sm" disabled={!tr.finished_at} onClick={() => rollback(tr)}><Undo2 size={13} /> {t("tools.rollback")}</button>
+            </div>
+          ))}
+        </div>
+      )}
+    </>
   );
 }
 
 function Shredder({ toast }: { toast: (msg: string) => void }) {
+  const { t } = useT();
   const [paths, setPaths] = useState<string[]>([]);
-  const [method, setMethod] = useState<ShredMethod>("dod3");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -116,12 +213,12 @@ function Shredder({ toast }: { toast: (msg: string) => void }) {
   }
 
   async function run() {
-    if (!(await ask(`Permanently overwrite and delete ${paths.length} item(s)? This cannot be undone.`, { title: "Raze", kind: "warning" }))) return;
+    if (!(await ask(t("tools.shredAsk", { n: paths.length }), { title: "Raze", kind: "warning" }))) return;
     setBusy(true);
     setError(null);
     try {
-      const n = await api.shredPaths(paths, method);
-      toast(`Shredded ${n} file(s)`);
+      await api.shredPaths(paths, "dod3");
+      toast(t("common.done"));
       setPaths([]);
     } catch (e) {
       setError(errorText(e));
@@ -131,58 +228,48 @@ function Shredder({ toast }: { toast: (msg: string) => void }) {
   }
 
   return (
-    <section className="card stack">
-      <div className="row-flex"><Flame size={18} /><b className="grow">Shred</b></div>
-      <div className="muted">Overwrite files before deleting them so undelete tools find nothing. On SSDs, wear-levelling means no overwrite is guaranteed; full-disk encryption is the real protection there.</div>
+    <>
       {error && <Banner kind="error">{error}</Banner>}
       {paths.map((p) => (
-        <div key={p} className="row-flex mono"><span className="grow trunc">{p}</span><button className="btn sm ghost" onClick={() => setPaths(paths.filter((x) => x !== p))}>Remove</button></div>
+        <div key={p} className="row-flex mono"><span className="grow trunc">{p}</span><button className="btn sm ghost" onClick={() => setPaths(paths.filter((x) => x !== p))}>{t("tools.remove")}</button></div>
       ))}
       <div className="row-flex">
-        <button className="btn" onClick={() => add(false)}>Add files…</button>
-        <button className="btn" onClick={() => add(true)}>Add folder…</button>
-        <select className="input" value={method} onChange={(e) => setMethod(e.target.value as ShredMethod)} aria-label="Shred method">
-          <option value="zero">1 pass, zeros</option>
-          <option value="random">1 pass, random</option>
-          <option value="dod3">DoD 5220.22-M, 3 passes</option>
-          <option value="dod7">DoD 5220.22-M ECE, 7 passes</option>
-          <option value="gutmann">Gutmann, 35 passes</option>
-        </select>
+        <button className="btn" onClick={() => add(false)}>{t("tools.addFiles")}</button>
+        <button className="btn" onClick={() => add(true)}>{t("tools.addFolder")}</button>
         <span className="grow" />
-        <button className="btn danger" disabled={!paths.length || busy} onClick={run}>{busy ? <Spinner /> : null} Shred</button>
+        <button className="btn danger" disabled={!paths.length || busy} onClick={run}>{busy ? <Spinner /> : null} {t("tools.shredBtn")}</button>
       </div>
-    </section>
+    </>
   );
 }
 
 function Dupes() {
+  const { t } = useT();
   const [dirs, setDirs] = useState<string[]>([]);
   const [groups, setGroups] = useState<DuplicateGroup[] | null>(null);
   const [busy, setBusy] = useState(false);
   const total = (groups ?? []).reduce((s, g) => s + g.size * g.duplicates.length, 0);
 
   return (
-    <section className="card stack">
-      <div className="row-flex"><Files size={18} /><b className="grow">Duplicate finder</b></div>
-      <div className="muted">Finds byte-identical files (SHA-256) such as installers and runtimes copied into several leftover folders. Raze keeps the shortest path of each group.</div>
+    <>
       <div className="row-flex">
-        <span className="grow mono trunc">{dirs.join("; ") || "No folders chosen"}</span>
-        <button className="btn" onClick={async () => { const p = await open({ directory: true }); if (typeof p === "string") setDirs([...dirs, p]); }}>Add folder…</button>
+        <span className="grow mono trunc">{dirs.join("; ") || t("tools.noFolders")}</span>
+        <button className="btn" onClick={async () => { const p = await open({ directory: true }); if (typeof p === "string") setDirs([...dirs, p]); }}>{t("tools.addFolder")}</button>
         <button className="btn primary" disabled={!dirs.length || busy} onClick={async () => { setBusy(true); try { setGroups(await api.findDuplicates(dirs)); } finally { setBusy(false); } }}>
-          {busy ? <Spinner /> : null} Find duplicates
+          {busy ? <Spinner /> : null} {t("tools.dupesFind")}
         </button>
       </div>
       {groups && (
         <div>
-          <div className="muted num" style={{ marginBottom: 6 }}>{groups.length} group(s), {bytes(total)} reclaimable</div>
+          <div className="muted num" style={{ marginBottom: 6 }}>{t("tools.groups", { n: groups.length, size: bytes(total) })}</div>
           {groups.slice(0, 100).map((g) => (
             <div key={g.sha256} style={{ padding: "6px 0", borderTop: "1px solid var(--line)" }}>
-              <div className="row-flex"><span className="num">{bytes(g.size)} × {g.duplicates.length + 1}</span><span className="mono grow trunc">{g.keep}</span><span className="badge ok">keep</span></div>
+              <div className="row-flex"><span className="num">{bytes(g.size)} × {g.duplicates.length + 1}</span><span className="mono grow trunc">{g.keep}</span><span className="badge ok">{t("tools.keep")}</span></div>
               {g.duplicates.map((d) => <div key={d} className="mono muted trunc" style={{ paddingLeft: 16 }}>{d}</div>)}
             </div>
           ))}
         </div>
       )}
-    </section>
+    </>
   );
 }

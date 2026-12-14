@@ -147,6 +147,7 @@ export const api = {
   relaunchElevated: () => invoke<void>("relaunch_elevated"),
   listApps: (includePackages = true, includeSystem = false) =>
     invoke<InstalledApp[]>("list_apps", { includePackages, includeSystem }),
+  appIcons: () => invoke<Record<string, string>>("app_icons"),
   scanLeftovers: (id: string, depth: Depth, allUsers = false) =>
     invoke<Leftover[]>("scan_leftovers", { id, depth, allUsers }),
   scanForced: (name: string, folder: string, publisher: string, depth: Depth) =>

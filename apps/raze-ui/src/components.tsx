@@ -1,6 +1,33 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { AlertTriangle, Check, Info } from "lucide-react";
-import { bytes, KIND_LABEL, type Leftover, type TraceKind } from "./api";
+import {
+  AlertTriangle, Check, Clock, Cog, Database, File, Flame, Folder, Info, KeyRound, Link2, Rocket,
+} from "lucide-react";
+import { bytes, type Leftover, type TraceKind } from "./api";
+import { useT } from "./i18n";
+
+const KIND_ICON: Record<TraceKind, typeof Folder> = {
+  folder: Folder,
+  file: File,
+  shortcut: Link2,
+  registry_key: Database,
+  registry_value: KeyRound,
+  service: Cog,
+  scheduled_task: Clock,
+  startup: Rocket,
+  firewall: Flame,
+};
+
+/** An app's real icon, or a lettered tile when Windows has none. */
+export function AppIcon({ src, name, size = 32 }: { src?: string; name: string; size?: number }) {
+  if (src) return <img className="app-icon" src={src} width={size} height={size} alt="" draggable={false} />;
+  const letter = (name.match(/[\p{L}\p{N}]/u)?.[0] ?? "?").toUpperCase();
+  let h = 0;
+  for (const c of name) h = (h * 31 + c.charCodeAt(0)) % 360;
+  return (
+    <span className="app-icon letter" aria-hidden="true"
+      style={{ width: size, height: size, fontSize: size * 0.46, background: `hsl(${h} 30% 46%)` }}>{letter}</span>
+  );
+}
 
 export function Logo({ size = 26 }: { size?: number }) {
   return (
@@ -78,6 +105,7 @@ const ORDER: TraceKind[] = ["folder", "file", "shortcut", "registry_key", "regis
 
 /** Grouped, selectable leftover list with confidence and reasons. Shared by every removal flow. */
 export function LeftoverReview({ items, onChange }: { items: Leftover[]; onChange: (items: Leftover[]) => void }) {
+  const { t, reason } = useT();
   const [open, setOpen] = useState<number | null>(null);
   const groups = useMemo(() => {
     const m = new Map<TraceKind, number[]>();
@@ -88,18 +116,20 @@ export function LeftoverReview({ items, onChange }: { items: Leftover[]; onChang
   const toggle = (idx: number[], on: boolean) =>
     onChange(items.map((l, i) => (idx.includes(i) ? { ...l, selected: on } : l)));
 
-  if (!items.length) return <Empty title="Nothing left behind">The scan found no traces at this depth.</Empty>;
+  if (!items.length) return <Empty title={t("wiz.clean")}>{t("wiz.cleanD")}</Empty>;
 
   return (
     <div>
       {groups.map(([kind, idx]) => {
         const all = idx.every((i) => items[i].selected);
+        const Icon = KIND_ICON[kind];
         return (
           <div key={kind}>
             <div className="group-head">
-              <input type="checkbox" className="check" checked={all} aria-label={`Select all ${KIND_LABEL[kind]}`}
+              <input type="checkbox" className="check" checked={all} aria-label={t(`kind.${kind}`)}
                 onChange={(e) => toggle(idx, e.target.checked)} />
-              {KIND_LABEL[kind]}s <span className="badge">{idx.length}</span>
+              <span className="kind-icon"><Icon size={14} /></span>
+              {t(`kind.${kind}`)} <span className="badge">{idx.length}</span>
             </div>
             <table className="table">
               <tbody>
@@ -115,7 +145,9 @@ export function LeftoverReview({ items, onChange }: { items: Leftover[]; onChang
                         <div className="mono selectable" style={{ overflowWrap: "anywhere" }}>
                           {l.path}{l.value ? <span className="muted"> → {l.value}</span> : null}
                         </div>
-                        {open === i && <div className="why" style={{ marginTop: 4 }}>{l.reasons.join(" · ")}</div>}
+                        {open === i
+                          ? <div className="why" style={{ marginTop: 4 }}>{l.reasons.map(reason).join(" · ")}</div>
+                          : <div className="why faint" style={{ marginTop: 2 }}>{reason(l.reasons[0] ?? "")}</div>}
                       </td>
                       <td className="r num muted" style={{ width: 90 }}>{l.size_bytes ? bytes(l.size_bytes) : ""}</td>
                       <td style={{ width: 110 }}><Confidence value={l.confidence} /></td>

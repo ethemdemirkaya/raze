@@ -1,21 +1,22 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { RefreshCw, Search, Trash2 } from "lucide-react";
-import { bytes, sourceLabel, type Depth, type InstalledApp } from "../api";
-import { Empty, Segmented, Spinner } from "../components";
+import { bytes, sourceLabel, type InstalledApp } from "../api";
+import { AppIcon, Empty, Spinner } from "../components";
+import { useT } from "../i18n";
 
-type SortKey = "name" | "size" | "date" | "publisher";
-type Filter = "all" | "win32" | "store" | "packages";
+type SortKey = "name" | "size" | "date";
 
-export function AppsView({ apps, loading, onRefresh, onUninstall, focusSearch }: {
+export function AppsView({ apps, icons, loading, onRefresh, onUninstall, focusSearch }: {
   apps: InstalledApp[];
+  icons: Record<string, string>;
   loading: boolean;
   onRefresh: () => void;
-  onUninstall: (apps: InstalledApp[], depth?: Depth) => void;
+  onUninstall: (apps: InstalledApp[]) => void;
   focusSearch: number;
 }) {
+  const { t, lang } = useT();
   const [q, setQ] = useState("");
-  const [sort, setSort] = useState<{ key: SortKey; desc: boolean }>({ key: "name", desc: false });
-  const [filter, setFilter] = useState<Filter>("all");
+  const [sort, setSort] = useState<SortKey>("name");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [checked, setChecked] = useState<Set<string>>(new Set());
   const searchRef = useRef<HTMLInputElement>(null);
@@ -23,36 +24,26 @@ export function AppsView({ apps, loading, onRefresh, onUninstall, focusSearch }:
   useEffect(() => { if (focusSearch) searchRef.current?.focus(); }, [focusSearch]);
 
   const shown = useMemo(() => {
-    const needle = q.trim().toLowerCase();
-    let list = apps.filter((a) => {
-      if (filter === "win32" && a.source.kind !== "registry") return false;
-      if (filter === "store" && a.source.kind !== "msix") return false;
-      if (filter === "packages" && !(a.managed_by || ["winget", "chocolatey", "scoop"].includes(a.source.kind))) return false;
-      return !needle || a.name.toLowerCase().includes(needle) || (a.publisher ?? "").toLowerCase().includes(needle);
-    });
-    const dir = sort.desc ? -1 : 1;
-    const cmp: Record<SortKey, (a: InstalledApp, b: InstalledApp) => number> = {
-      name: (a, b) => a.name.localeCompare(b.name),
-      size: (a, b) => (a.size_bytes ?? -1) - (b.size_bytes ?? -1),
-      date: (a, b) => (a.install_date ?? "").localeCompare(b.install_date ?? ""),
-      publisher: (a, b) => (a.publisher ?? "~").localeCompare(b.publisher ?? "~"),
+    const needle = q.trim().toLocaleLowerCase(lang);
+    const list = apps.filter((a) =>
+      !needle || a.name.toLocaleLowerCase(lang).includes(needle) || (a.publisher ?? "").toLocaleLowerCase(lang).includes(needle));
+    const by: Record<SortKey, (a: InstalledApp, b: InstalledApp) => number> = {
+      name: (a, b) => a.name.localeCompare(b.name, lang),
+      size: (a, b) => (b.size_bytes ?? -1) - (a.size_bytes ?? -1),
+      date: (a, b) => (b.install_date ?? "").localeCompare(a.install_date ?? ""),
     };
-    list = [...list].sort((a, b) => dir * cmp[sort.key](a, b));
-    return list;
-  }, [apps, q, sort, filter]);
+    return [...list].sort(by[sort]);
+  }, [apps, q, sort, lang]);
 
   const selected = apps.find((a) => a.id === selectedId) ?? null;
   const totalSize = shown.reduce((s, a) => s + (a.size_bytes ?? 0), 0);
   const batch = apps.filter((a) => checked.has(a.id));
 
-  function header(key: SortKey, label: string, right = false) {
-    const active = sort.key === key;
-    return (
-      <th className={`sortable ${right ? "r" : ""}`} aria-sort={active ? (sort.desc ? "descending" : "ascending") : "none"}
-        onClick={() => setSort({ key, desc: active ? !sort.desc : key === "size" || key === "date" })}>
-        {label}{active ? (sort.desc ? " ↓" : " ↑") : ""}
-      </th>
-    );
+  function toggle(id: string) {
+    const n = new Set(checked);
+    if (n.has(id)) n.delete(id);
+    else n.add(id);
+    setChecked(n);
   }
 
   function onKey(e: React.KeyboardEvent) {
@@ -60,17 +51,8 @@ export function AppsView({ apps, loading, onRefresh, onUninstall, focusSearch }:
     const i = shown.findIndex((a) => a.id === selectedId);
     if (e.key === "ArrowDown") { e.preventDefault(); setSelectedId(shown[Math.min(i + 1, shown.length - 1)].id); }
     if (e.key === "ArrowUp") { e.preventDefault(); setSelectedId(shown[Math.max(i - 1, 0)].id); }
-    if (e.key === "Delete" && selected) onUninstall([selected]);
-    if (e.key === " " && selected && e.target === e.currentTarget) {
-      e.preventDefault();
-      toggle(selected.id);
-    }
-  }
-
-  function toggle(id: string) {
-    const n = new Set(checked);
-    n.has(id) ? n.delete(id) : n.add(id);
-    setChecked(n);
+    if ((e.key === "Delete" || e.key === "Enter") && selected) onUninstall([selected]);
+    if (e.key === " " && selected) { e.preventDefault(); toggle(selected.id); }
   }
 
   useEffect(() => {
@@ -80,78 +62,66 @@ export function AppsView({ apps, loading, onRefresh, onUninstall, focusSearch }:
   return (
     <>
       <div className="head">
-        <h1>Apps</h1>
-        <span className="sub num">{shown.length} shown · {bytes(totalSize)}</span>
+        <h1>{t("apps.title")}</h1>
+        <span className="sub num">{t("apps.count", { n: shown.length, size: bytes(totalSize) })}</span>
         <span className="spacer" />
         {batch.length > 0 && (
           <>
-            <button className="btn ghost" onClick={() => setChecked(new Set())}>Clear</button>
-            <button className="btn danger" onClick={() => onUninstall(batch)}><Trash2 /> Uninstall {batch.length}</button>
+            <button className="btn ghost" onClick={() => setChecked(new Set())}>{t("apps.clear")}</button>
+            <button className="btn danger" onClick={() => onUninstall(batch)}><Trash2 /> {t("apps.batch", { n: batch.length })}</button>
           </>
         )}
-        <button className="btn ghost" onClick={onRefresh} disabled={loading} title="Reload (F5)"><RefreshCw /> Refresh</button>
       </div>
       <div className="toolbar">
         <div className="search">
           <Search />
-          <input ref={searchRef} className="input" placeholder="Search apps and publishers" value={q}
-            onChange={(e) => setQ(e.target.value)} aria-label="Search apps"
-            onKeyDown={(e) => { if (e.key === "ArrowDown" && shown[0]) { setSelectedId(shown[0].id); (document.querySelector(".apps-table") as HTMLElement)?.focus(); } }} />
+          <input ref={searchRef} className="input" placeholder={t("apps.search")} value={q}
+            onChange={(e) => setQ(e.target.value)} aria-label={t("apps.search")}
+            onKeyDown={(e) => {
+              if (e.key === "ArrowDown" && shown[0]) {
+                setSelectedId(shown[0].id);
+                (document.querySelector(".apps-table") as HTMLElement)?.focus();
+              }
+            }} />
         </div>
-        <Segmented label="Filter" value={filter} onChange={setFilter} options={[
-          { value: "all", label: "All" }, { value: "win32", label: "Desktop" }, { value: "store", label: "Store" }, { value: "packages", label: "Package managers" },
-        ]} />
-        {loading && <Spinner label="Reading installed apps…" />}
+        <select className="input" value={sort} onChange={(e) => setSort(e.target.value as SortKey)} aria-label="Sort">
+          <option value="name">{t("apps.sort.name")}</option>
+          <option value="size">{t("apps.sort.size")}</option>
+          <option value="date">{t("apps.sort.date")}</option>
+        </select>
+        <span className="grow" />
+        {loading ? <Spinner label={t("apps.loading")} /> : (
+          <button className="btn ghost" onClick={onRefresh} title="F5"><RefreshCw /> {t("apps.refresh")}</button>
+        )}
       </div>
       <div className="split">
-        <div className="content apps-table" tabIndex={0} onKeyDown={onKey} aria-label="Installed apps">
+        <div className="content apps-table" tabIndex={0} onKeyDown={onKey} aria-label={t("apps.title")}>
           {!loading && !shown.length ? (
-            <Empty title={q ? `Nothing matches “${q}”` : "No apps found"}>
-              {q ? "Try a shorter search, or use Tools → Forced removal for apps that are not registered." : null}
-            </Empty>
+            <Empty title={q ? t("apps.noMatch", { q }) : t("apps.none")}>{q ? t("apps.noMatchHint") : null}</Empty>
           ) : (
-            <table className="table">
-              <thead>
-                <tr>
-                  <th style={{ width: 28 }} />
-                  {header("name", "Name")}
-                  <th>Version</th>
-                  {header("size", "Size", true)}
-                  {header("date", "Installed")}
-                  <th>Arch</th>
-                  <th>Source</th>
-                </tr>
-              </thead>
-              <tbody>
-                {shown.map((a) => (
-                  <tr key={a.id} data-app-id={a.id} className="row" aria-selected={a.id === selectedId}
-                    onClick={() => setSelectedId(a.id)} onDoubleClick={() => onUninstall([a])}>
-                    <td>
-                      <input type="checkbox" className="check" checked={checked.has(a.id)} aria-label={`Add ${a.name} to batch`}
-                        onClick={(e) => e.stopPropagation()} onChange={() => toggle(a.id)} />
-                    </td>
-                    <td style={{ maxWidth: 360 }}>
-                      <div className="cell-name"><b>{a.name}</b><span>{a.publisher ?? "Unknown publisher"}</span></div>
-                    </td>
-                    <td className="muted trunc" style={{ maxWidth: 130 }}>{a.version}</td>
-                    <td className="r num">{bytes(a.size_bytes)}</td>
-                    <td className="num muted">{a.install_date}</td>
-                    <td className="muted">{a.arch}</td>
-                    <td>
-                      <span className="badge">{sourceLabel(a.source)}</span>
-                      {a.managed_by && <span className="badge" style={{ marginLeft: 4 }}>{sourceLabel(a.managed_by)}</span>}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <ul className="app-list" role="listbox" aria-multiselectable="false">
+              {shown.map((a) => (
+                <li key={a.id} data-app-id={a.id} role="option" aria-selected={a.id === selectedId} className="app-row"
+                  onClick={() => setSelectedId(a.id)} onDoubleClick={() => onUninstall([a])}>
+                  <input type="checkbox" className="check pick" checked={checked.has(a.id)} aria-label={a.name}
+                    onClick={(e) => e.stopPropagation()} onChange={() => toggle(a.id)} data-on={checked.has(a.id) || undefined} />
+                  <AppIcon src={icons[a.id]} name={a.name} />
+                  <div className="cell-name grow">
+                    <b>{a.name}</b>
+                    <span>{a.publisher ?? t("apps.unknownPublisher")}{a.version ? ` · ${a.version}` : ""}</span>
+                  </div>
+                  <span className="num muted date">{a.install_date ?? ""}</span>
+                  <span className="num size">{bytes(a.size_bytes)}</span>
+                  <button className="btn sm ghost row-action" title={t("apps.uninstall")} aria-label={`${t("apps.uninstall")} ${a.name}`}
+                    onClick={(e) => { e.stopPropagation(); onUninstall([a]); }}><Trash2 /></button>
+                </li>
+              ))}
+            </ul>
           )}
         </div>
-        <aside className="detail" aria-label="App details">
-          {selected ? <Detail app={selected} onUninstall={onUninstall} /> : (
-            <Empty title="Select an app">
-              <span>Arrow keys move, <span className="kbd">Del</span> uninstalls, <span className="kbd">Space</span> adds to a batch.</span>
-            </Empty>
+        <aside className="detail" aria-label={selected?.name ?? t("apps.pick")}>
+          {selected ? <Detail app={selected} icon={icons[selected.id]} onUninstall={onUninstall} /> : (
+            <Empty title={t("apps.pick")}>{t("apps.pickHint")}</Empty>
           )}
         </aside>
       </div>
@@ -159,29 +129,29 @@ export function AppsView({ apps, loading, onRefresh, onUninstall, focusSearch }:
   );
 }
 
-function Detail({ app, onUninstall }: { app: InstalledApp; onUninstall: (apps: InstalledApp[], depth?: Depth) => void }) {
+function Detail({ app, icon, onUninstall }: { app: InstalledApp; icon?: string; onUninstall: (apps: InstalledApp[]) => void }) {
+  const { t } = useT();
   return (
-    <div>
+    <div className="detail-inner">
+      <AppIcon src={icon} name={app.name} size={64} />
       <h2>{app.name}</h2>
-      <div className="muted">{app.publisher ?? "Unknown publisher"}</div>
-      <div className="row-flex" style={{ marginTop: 16 }}>
-        <button className="btn danger" onClick={() => onUninstall([app])}><Trash2 /> Uninstall</button>
-        <button className="btn" onClick={() => onUninstall([app], "advanced")}>Deep uninstall</button>
+      <div className="muted">{app.publisher ?? t("apps.unknownPublisher")}</div>
+      <div className="facts">
+        <div><b className="num">{bytes(app.size_bytes) || "—"}</b><span>{t("apps.size")}</span></div>
+        <div><b className="num">{app.version ?? "—"}</b><span>{t("apps.version")}</span></div>
+        <div><b className="num">{app.install_date ?? "—"}</b><span>{t("apps.installed")}</span></div>
       </div>
-      <dl className="kv selectable">
-        <dt>Version</dt><dd>{app.version ?? "—"}</dd>
-        <dt>Size</dt><dd className="num">{bytes(app.size_bytes) || "—"}</dd>
-        <dt>Installed</dt><dd className="num">{app.install_date ?? "—"}</dd>
-        <dt>Architecture</dt><dd>{app.arch}</dd>
-        <dt>Source</dt><dd>{sourceLabel(app.source)}{app.managed_by ? `, managed by ${sourceLabel(app.managed_by)}` : ""}</dd>
-        <dt>Scope</dt><dd>{app.user_scope ? `Another user (${app.user_scope})` : app.source.kind === "registry" && app.source.hive === "HKCU" ? "Current user" : "All users"}</dd>
-        <dt>Folder</dt><dd className="mono">{app.install_location ?? "—"}</dd>
-        <dt>Uninstaller</dt><dd className="mono">{app.uninstall_command ?? "—"}</dd>
-        <dt>ID</dt><dd className="mono faint">{app.id}</dd>
-      </dl>
-      <p className="faint" style={{ fontSize: 12 }}>
-        Uninstall runs the vendor's uninstaller, then scans for what it left behind. Nothing is removed until you review it, and every removal is backed up.
-      </p>
+      <button className="btn danger lg block" onClick={() => onUninstall([app])}><Trash2 /> {t("apps.uninstall")}</button>
+      <p className="faint" style={{ fontSize: 12, margin: "14px 0" }}>{t("apps.how")}</p>
+      <details className="tech">
+        <summary>{t("apps.details")}</summary>
+        <dl className="kv selectable">
+          <dt>{t("apps.source")}</dt><dd>{sourceLabel(app.source)}{app.managed_by ? ` + ${sourceLabel(app.managed_by)}` : ""} · {app.arch}</dd>
+          <dt>{t("apps.folder")}</dt><dd className="mono">{app.install_location ?? "—"}</dd>
+          <dt>{t("apps.uninstaller")}</dt><dd className="mono">{app.uninstall_command ?? "—"}</dd>
+          <dt>ID</dt><dd className="mono faint">{app.id}</dd>
+        </dl>
+      </details>
     </div>
   );
 }

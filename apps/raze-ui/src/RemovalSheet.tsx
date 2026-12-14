@@ -1,69 +1,82 @@
 import { useEffect, useMemo, useState } from "react";
 import { save } from "@tauri-apps/plugin-dialog";
+import { ArrowRight, Check, ClipboardList, PackageX, Settings2 } from "lucide-react";
 import {
   api, bytes, errorText, type Depth, type Disposal, type InstalledApp, type Leftover, type Report, type ShredMethod,
 } from "./api";
-import { Banner, LeftoverReview, Segmented, Spinner } from "./components";
+import { ArtDepth, ArtDone, ArtPrepare, ArtReview, ArtScanning, ArtUninstalling } from "./art";
+import { AppIcon, Banner, LeftoverReview, Spinner } from "./components";
+import { useT, type TKey } from "./i18n";
 
 type Step = "confirm" | "uninstalling" | "scanning" | "review" | "removing" | "done";
 
 type Props =
-  | { mode: "uninstall"; apps: InstalledApp[]; initialDepth?: Depth; skipUninstaller?: boolean; onClose: (changed: boolean) => void }
-  | { mode: "review"; app: InstalledApp; items: Leftover[]; kind: string; onClose: (changed: boolean) => void };
+  | { mode: "uninstall"; apps: InstalledApp[]; icons: Record<string, string>; initialDepth?: Depth; onClose: (changed: boolean) => void }
+  | { mode: "review"; app: InstalledApp; items: Leftover[]; kind: string; icons: Record<string, string>; onClose: (changed: boolean) => void };
 
-const STEPS: [Step, string][] = [["confirm", "Confirm"], ["uninstalling", "Uninstall"], ["review", "Review leftovers"], ["done", "Done"]];
+const STEPS: { key: TKey; icon: typeof Check }[] = [
+  { key: "wiz.step1", icon: Settings2 },
+  { key: "wiz.step2", icon: PackageX },
+  { key: "wiz.step3", icon: ClipboardList },
+  { key: "wiz.step4", icon: Check },
+];
+
+const DEPTHS: { value: Depth; level: 0 | 1 | 2; title: TKey; desc: TKey }[] = [
+  { value: "safe", level: 0, title: "wiz.safe", desc: "wiz.safeD" },
+  { value: "moderate", level: 1, title: "wiz.moderate", desc: "wiz.moderateD" },
+  { value: "advanced", level: 2, title: "wiz.advanced", desc: "wiz.advancedD" },
+];
 
 export function RemovalSheet(props: Props) {
+  const { t } = useT();
   const queue = props.mode === "uninstall" ? props.apps : [props.app];
   const batch = queue.length > 1;
   const [index, setIndex] = useState(0);
   const app = queue[index];
+  const icon = props.icons[app.id];
   const [step, setStep] = useState<Step>(props.mode === "review" ? "review" : "confirm");
   const [depth, setDepth] = useState<Depth>(props.mode === "uninstall" ? props.initialDepth ?? "moderate" : "advanced");
   const [quiet, setQuiet] = useState(batch);
   const [disposalKind, setDisposalKind] = useState<"backup" | "delete" | "shred">("backup");
-  const [method, setMethod] = useState<ShredMethod>("dod3");
+  const [method] = useState<ShredMethod>("dod3");
   const [plan, setPlan] = useState<{ command: string | null; quiet_supported: boolean } | null>(null);
   const [items, setItems] = useState<Leftover[]>(props.mode === "review" ? props.items : []);
   const [note, setNote] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<{ op: number; report: Report } | null>(null);
   const [changed, setChanged] = useState(false);
-  const skipUninstaller = props.mode === "uninstall" && !!props.skipUninstaller;
 
   useEffect(() => {
-    if (props.mode !== "uninstall" || app.id.startsWith("forced:")) return;
+    if (props.mode !== "uninstall") return;
     api.uninstallPlan(app.id).then(setPlan).catch(() => setPlan(null));
   }, [app.id, props.mode]);
 
   const disposal: Disposal = disposalKind === "shred" ? { kind: "shred", method } : { kind: disposalKind };
   const selected = useMemo(() => items.filter((l) => l.selected), [items]);
   const selectedBytes = selected.reduce((s, l) => s + l.size_bytes, 0);
+  const busy = step === "uninstalling" || step === "scanning" || step === "removing";
 
-  async function scan(d: Depth = depth) {
+  async function scan() {
     setStep("scanning");
     try {
-      setItems(await api.scanLeftovers(app.id, d));
-      setStep("review");
+      setItems(await api.scanLeftovers(app.id, depth));
     } catch (e) {
       setError(errorText(e));
-      setStep("review");
     }
+    setStep("review");
   }
 
   async function start() {
     setError(null);
     setNote(null);
-    if (skipUninstaller || !plan?.command) return scan();
+    if (!plan?.command) return scan();
     setStep("uninstalling");
     try {
       const o = await api.runUninstaller(app.id, quiet);
       setChanged(true);
-      setNote(o.entry_removed
-        ? `The vendor uninstaller finished in ${(o.elapsed_ms / 1000).toFixed(0)} s.`
-        : "The uninstaller exited but the app is still registered. It may have been cancelled; leftovers are shown anyway.");
+      setNote(o.entry_removed ? t("wiz.finished", { s: Math.max(1, Math.round(o.elapsed_ms / 1000)) }) : t("wiz.notRemoved"));
     } catch (e) {
-      setNote(`Uninstaller: ${errorText(e)}. Continuing with a leftover scan.`);
+      setNote(errorText(e));
     }
     await scan();
   }
@@ -74,17 +87,20 @@ export function RemovalSheet(props: Props) {
     try {
       const r = await api.removeLeftovers(app, items, depth, dryRun, disposal, props.mode === "review" ? props.kind : undefined);
       setResult({ op: r.operation_id, report: r.report });
-      if (!dryRun) setChanged(true);
-      if (r.restore_point && r.restore_point !== "created" && !dryRun) setNote(`No restore point (${r.restore_point}). Raze's own backup covers this removal.`);
-      setStep(dryRun ? "review" : "done");
-      if (dryRun) setNote(`Dry run: ${r.report.totals.to_remove} item(s), ${bytes(r.report.totals.bytes_to_remove)} would be removed. Nothing was changed. Report #${r.operation_id} is in the journal.`);
+      if (dryRun) {
+        setNote(t("wiz.dry", { n: r.report.totals.to_remove, size: bytes(r.report.totals.bytes_to_remove) }));
+        setStep("review");
+      } else {
+        setChanged(true);
+        setStep("done");
+      }
     } catch (e) {
       setError(errorText(e));
       setStep("review");
     }
   }
 
-  async function next() {
+  function next() {
     if (index + 1 < queue.length) {
       setIndex(index + 1);
       setItems([]);
@@ -102,78 +118,85 @@ export function RemovalSheet(props: Props) {
     if (path) await api.exportReport(result.op, path);
   }
 
-  const stepIndex = STEPS.findIndex(([s]) => s === (step === "scanning" ? "uninstalling" : step === "removing" ? "review" : step));
+  const current = step === "confirm" ? 0 : step === "uninstalling" || step === "scanning" ? 1 : step === "done" ? 3 : 2;
+  const freed = result ? result.report.items.filter((i) => i.outcome === "removed" || i.outcome === "shredded").reduce((s, i) => s + i.size_bytes, 0) : 0;
 
   return (
-    <div className="scrim" onKeyDown={(e) => e.key === "Escape" && step !== "uninstalling" && step !== "removing" && props.onClose(changed)}>
-      <div className="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
+    <div className="scrim" onKeyDown={(e) => e.key === "Escape" && !busy && props.onClose(changed)}>
+      <div className="sheet wizard" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
         <div className="sheet-head">
           <div className="row-flex">
+            <AppIcon src={icon} name={app.name} size={28} />
             <h2 id="sheet-title" className="grow trunc">
-              {props.mode === "review" ? `Review: ${app.name}` : `Uninstall ${app.name}`}
+              {props.mode === "review" ? t("wiz.reviewTitle", { name: app.name }) : t("wiz.title", { name: app.name })}
             </h2>
-            {batch && <span className="badge">{index + 1} of {queue.length}</span>}
+            {batch && <span className="badge">{index + 1} / {queue.length}</span>}
           </div>
           {props.mode === "uninstall" && (
-            <div className="steps">
-              {STEPS.map(([s, label], i) => (
-                <span key={s} data-state={i < stepIndex ? "done" : i === stepIndex ? "now" : "next"}>{i + 1}. {label}</span>
+            <ol className="stepper">
+              {STEPS.map((s, i) => (
+                <li key={s.key} data-state={i < current ? "done" : i === current ? "now" : "next"}>
+                  <span className="dot">{i < current ? <Check size={14} /> : <s.icon size={14} />}</span>
+                  <span>{t(s.key)}</span>
+                </li>
               ))}
-            </div>
+            </ol>
           )}
         </div>
 
         <div className="sheet-body">
           {error && <Banner kind="error">{error}</Banner>}
-          {note && <div style={{ marginBottom: 12 }}><Banner kind="info">{note}</Banner></div>}
 
           {step === "confirm" && (
             <div className="stack">
-              <div className="kv" style={{ margin: 0 }}>
-                <dt>Publisher</dt><dd>{app.publisher ?? "Unknown"}</dd>
-                <dt>Version</dt><dd>{app.version ?? "—"}</dd>
-                <dt>Folder</dt><dd className="mono selectable">{app.install_location ?? "—"}</dd>
-                <dt>Uninstaller</dt>
-                <dd className="mono selectable">{skipUninstaller ? "skipped (forced removal)" : plan?.command ?? "none registered: Raze removes traces directly"}</dd>
+              <ArtPrepare icon={icon} />
+              <div className="section-title" style={{ margin: "4px 0 0" }}>{t("wiz.depthQ")}</div>
+              <div className="depths" role="radiogroup" aria-label={t("wiz.depthQ")}>
+                {DEPTHS.map((d) => (
+                  <button key={d.value} role="radio" aria-checked={depth === d.value} className="depth" onClick={() => setDepth(d.value)}>
+                    <ArtDepth level={d.level} />
+                    <b>{t(d.title)}</b>
+                    <span>{t(d.desc)}</span>
+                  </button>
+                ))}
               </div>
-              <div className="row-flex">
-                <span className="grow">How hard to look for leftovers</span>
-                <Segmented label="Scan depth" value={depth} onChange={setDepth} options={[
-                  { value: "safe", label: "Safe" }, { value: "moderate", label: "Moderate" }, { value: "advanced", label: "Advanced" },
-                ]} />
-              </div>
-              <div className="faint" style={{ fontSize: 12, marginTop: -6 }}>
-                {depth === "safe" && "Only exact matches: the install folder, the uninstall entry, and items named exactly like the app."}
-                {depth === "moderate" && "Adds per-user data, publisher folders, services, scheduled tasks and startup entries. Recommended."}
-                {depth === "advanced" && "Adds partial-name matches and deep registry locations. Review carefully: lower-confidence items are listed but not preselected."}
-              </div>
-              {plan?.quiet_supported && !skipUninstaller && (
-                <label className="row-flex"><input type="checkbox" className="check" checked={quiet} onChange={(e) => setQuiet(e.target.checked)} />
-                  Run the uninstaller silently</label>
+              {plan && !plan.command && <Banner kind="info">{t("wiz.noUninstaller")}</Banner>}
+              {plan?.quiet_supported && (
+                <label className="row-flex"><input type="checkbox" className="check" checked={quiet} onChange={(e) => setQuiet(e.target.checked)} />{t("wiz.quiet")}</label>
               )}
             </div>
           )}
 
-          {(step === "uninstalling" || step === "scanning") && (
-            <div className="empty">
-              <Spinner />
-              <b>{step === "uninstalling" ? "The vendor uninstaller is running" : "Scanning for leftovers"}</b>
-              <div>{step === "uninstalling" ? "Follow its window if it shows one. Raze waits until the app is unregistered." : "Files, folders, registry, services, tasks and startup entries."}</div>
-            </div>
+          {step === "uninstalling" && (
+            <div className="phase"><ArtUninstalling icon={icon} /><b>{t("wiz.running")}</b><span>{t("wiz.runningD")}</span></div>
+          )}
+          {step === "scanning" && (
+            <div className="phase"><ArtScanning /><b>{t("wiz.scanning")}</b><span>{t("wiz.scanningD")}</span></div>
           )}
 
-          {(step === "review" || step === "removing") && <LeftoverReview items={items} onChange={setItems} />}
+          {(step === "review" || step === "removing") && (
+            <>
+              {note && <div style={{ marginBottom: 12 }}><Banner kind="info">{note}</Banner></div>}
+              {items.length > 0 && (
+                <div className="review-head">
+                  <ArtReview />
+                  <div>
+                    <b>{t("wiz.reviewHead", { n: items.length })}</b>
+                    <div className="muted">{t("wiz.reviewD")}</div>
+                  </div>
+                </div>
+              )}
+              <LeftoverReview items={items} onChange={setItems} />
+            </>
+          )}
 
           {step === "done" && result && (
-            <div className="stack">
-              <Banner kind={result.report.totals.failed ? "error" : "ok"}>
-                Removed {result.report.totals.removed} item(s)
-                {result.report.totals.failed ? `, ${result.report.totals.failed} could not be removed` : ""}.
-                {disposalKind === "backup" && " Everything is backed up: undo from the Journal at any time."}
-              </Banner>
-              {result.report.items.filter((i) => i.outcome?.startsWith("failed")).map((i) => (
-                <div key={i.path + (i.value ?? "")} className="mono selectable">{i.path}: <span className="muted">{i.outcome}</span></div>
-              ))}
+            <div className="phase">
+              <ArtDone failed={result.report.totals.failed > 0} />
+              <b>{t("wiz.doneTitle")}</b>
+              <span>{t("wiz.doneD", { n: result.report.totals.removed, size: bytes(freed) })}</span>
+              {result.report.totals.failed > 0 && <span className="muted">{t("wiz.doneFailed", { n: result.report.totals.failed })}</span>}
+              {disposalKind === "backup" && <span className="muted">{t("wiz.doneBackup")}</span>}
             </div>
           )}
         </div>
@@ -181,42 +204,40 @@ export function RemovalSheet(props: Props) {
         <div className="sheet-foot">
           {step === "confirm" && (
             <>
-              <button className="btn ghost" onClick={() => props.onClose(changed)}>Cancel</button>
+              <button className="btn ghost" onClick={() => props.onClose(changed)}>{t("wiz.cancel")}</button>
               <span className="grow" />
-              {!skipUninstaller && plan?.command && <button className="btn" onClick={() => scan()}>Scan only</button>}
-              <button className="btn danger" onClick={start} autoFocus>
-                {skipUninstaller || !plan?.command ? "Find leftovers" : "Uninstall"}
+              {plan?.command && <button className="btn" onClick={scan}>{t("wiz.findOnly")}</button>}
+              <button className="btn danger lg" onClick={start} autoFocus>
+                {plan?.command ? t("wiz.start") : t("wiz.next")} <ArrowRight size={16} />
               </button>
             </>
           )}
+          {busy && step !== "removing" && <><Spinner /><span className="grow" /></>}
           {(step === "review" || step === "removing") && (
             <>
-              <select className="input" value={disposalKind} aria-label="How to remove" onChange={(e) => setDisposalKind(e.target.value as typeof disposalKind)}>
-                <option value="backup">Remove with backup (undoable)</option>
-                <option value="delete">Delete without backup</option>
-                <option value="shred">Shred files (unrecoverable)</option>
+              <select className="input" value={disposalKind} aria-label={t("wiz.how")} onChange={(e) => setDisposalKind(e.target.value as typeof disposalKind)}>
+                <option value="backup">{t("wiz.backup")}</option>
+                <option value="delete">{t("wiz.delete")}</option>
+                <option value="shred">{t("wiz.shred")}</option>
               </select>
-              {disposalKind === "shred" && (
-                <select className="input" value={method} aria-label="Shred method" onChange={(e) => setMethod(e.target.value as ShredMethod)}>
-                  <option value="zero">1 pass, zeros</option>
-                  <option value="dod3">DoD 5220.22-M, 3 passes</option>
-                  <option value="dod7">DoD 5220.22-M ECE, 7 passes</option>
-                  <option value="gutmann">Gutmann, 35 passes</option>
-                </select>
+              <span className="grow muted num">{t("wiz.selected", { n: selected.length, size: bytes(selectedBytes) })}</span>
+              <button className="btn" disabled={step === "removing" || !items.length} onClick={() => remove(true)}>{t("wiz.preview")}</button>
+              {props.mode === "uninstall" && !items.length && (
+                <button className="btn primary" onClick={next}>{batch && index + 1 < queue.length ? t("wiz.nextApp") : t("wiz.done")}</button>
               )}
-              <span className="grow muted num">{selected.length} selected · {bytes(selectedBytes)}</span>
-              <button className="btn" disabled={step === "removing"} onClick={() => remove(true)}>Dry run</button>
-              {props.mode === "uninstall" && <button className="btn" disabled={step === "removing"} onClick={() => (batch ? next() : props.onClose(changed))}>{batch ? "Skip" : "Close"}</button>}
-              <button className="btn danger" disabled={!selected.length || step === "removing"} onClick={() => remove(false)}>
-                {step === "removing" ? <Spinner /> : null} Remove {selected.length || ""}
-              </button>
+              {props.mode === "uninstall" && batch && items.length > 0 && <button className="btn" onClick={next}>{t("wiz.skip")}</button>}
+              {items.length > 0 && (
+                <button className="btn danger lg" disabled={!selected.length || step === "removing"} onClick={() => remove(false)}>
+                  {step === "removing" ? <Spinner /> : null} {t("wiz.remove", { n: selected.length })} <ArrowRight size={16} />
+                </button>
+              )}
             </>
           )}
           {step === "done" && (
             <>
-              <button className="btn" onClick={exportReport}>Export report</button>
+              <button className="btn" onClick={exportReport}>{t("wiz.export")}</button>
               <span className="grow" />
-              <button className="btn primary" onClick={next} autoFocus>{index + 1 < queue.length ? "Next app" : "Done"}</button>
+              <button className="btn primary lg" onClick={next} autoFocus>{index + 1 < queue.length ? t("wiz.nextApp") : t("wiz.done")}</button>
             </>
           )}
         </div>

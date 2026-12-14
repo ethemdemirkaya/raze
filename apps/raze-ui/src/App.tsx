@@ -1,28 +1,23 @@
-import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
-import {
-  BarChart3, Boxes, Brush, Command, History, Radar, Rocket, ShieldCheck, Trash2, Wrench,
-} from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Boxes, Brush, Command, History, Rocket, ShieldCheck, Trash2, Wrench } from "lucide-react";
 import { api, errorText, type Depth, type Env, type InstalledApp, type Leftover } from "./api";
-import { Banner, Logo } from "./components";
+import { AppIcon, Banner, Logo } from "./components";
+import { useT, type TKey } from "./i18n";
 import { RemovalSheet } from "./RemovalSheet";
 import { AppsView } from "./views/AppsView";
 import { CleanerView } from "./views/CleanerView";
-import { JournalView } from "./views/JournalView";
-import { ReclaimedView } from "./views/ReclaimedView";
+import { HistoryView } from "./views/HistoryView";
 import { StartupView } from "./views/StartupView";
 import { ToolsView } from "./views/ToolsView";
-import { TraceView } from "./views/TraceView";
 
-type ViewId = "apps" | "cleaner" | "startup" | "trace" | "tools" | "journal" | "reclaimed";
+type ViewId = "apps" | "cleaner" | "startup" | "tools" | "history";
 
-const NAV: { id: ViewId; label: string; icon: typeof Boxes; key: string }[] = [
-  { id: "apps", label: "Apps", icon: Boxes, key: "1" },
-  { id: "cleaner", label: "Cleaner", icon: Brush, key: "2" },
-  { id: "startup", label: "Startup", icon: Rocket, key: "3" },
-  { id: "trace", label: "Install tracing", icon: Radar, key: "4" },
-  { id: "tools", label: "Tools", icon: Wrench, key: "5" },
-  { id: "journal", label: "Journal", icon: History, key: "6" },
-  { id: "reclaimed", label: "Space reclaimed", icon: BarChart3, key: "7" },
+const NAV: { id: ViewId; label: TKey; icon: typeof Boxes }[] = [
+  { id: "apps", label: "nav.apps", icon: Boxes },
+  { id: "cleaner", label: "nav.cleaner", icon: Brush },
+  { id: "startup", label: "nav.startup", icon: Rocket },
+  { id: "tools", label: "nav.tools", icon: Wrench },
+  { id: "history", label: "nav.history", icon: History },
 ];
 
 type Sheet =
@@ -30,8 +25,10 @@ type Sheet =
   | { mode: "review"; app: InstalledApp; items: Leftover[]; kind: string };
 
 export default function App() {
+  const { t, lang, setLang } = useT();
   const [view, setView] = useState<ViewId>("apps");
   const [apps, setApps] = useState<InstalledApp[]>([]);
+  const [icons, setIcons] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [env, setEnv] = useState<Env | null>(null);
@@ -44,9 +41,11 @@ export default function App() {
     setLoading(true);
     setError(null);
     try {
-      // Registry first (instant), then package managers (seconds) without blocking the list.
+      // Registry first (instant), icons next, package managers last (seconds).
       setApps(await api.listApps(false));
+      api.appIcons().then(setIcons).catch(() => {});
       setApps(await api.listApps(true));
+      api.appIcons().then(setIcons).catch(() => {});
     } catch (e) {
       setError(errorText(e));
     } finally {
@@ -57,6 +56,8 @@ export default function App() {
   useEffect(() => {
     load();
     api.environment().then(setEnv);
+    document.documentElement.lang = lang;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [load]);
 
   const toast = useCallback((m: string) => {
@@ -69,7 +70,7 @@ export default function App() {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setPalette((p) => !p);
-      } else if (e.ctrlKey && /^[1-7]$/.test(e.key)) {
+      } else if (e.ctrlKey && /^[1-5]$/.test(e.key)) {
         e.preventDefault();
         setView(NAV[Number(e.key) - 1].id);
       } else if (e.key === "F5") {
@@ -90,55 +91,48 @@ export default function App() {
 
   return (
     <div className="shell">
-      <nav className="side" aria-label="Sections">
+      <nav className="side" aria-label="Raze">
         <div className="brand"><Logo /><b>raze</b></div>
         {NAV.map((n, i) => (
-          <Fragment key={n.id}>
-            {i === 5 && <div className="nav-sep" />}
-            <button className="nav-item" aria-current={view === n.id ? "page" : undefined} onClick={() => setView(n.id)}
-              title={`${n.label} (Ctrl+${n.key})`}>
-              <n.icon /> {n.label}
-            </button>
-          </Fragment>
+          <button key={n.id} className="nav-item" aria-current={view === n.id ? "page" : undefined} onClick={() => setView(n.id)}
+            title={`${t(n.label)} (Ctrl+${i + 1})`}>
+            <n.icon /> {t(n.label)}
+          </button>
         ))}
         <div className="side-foot">
           <button className="nav-item" onClick={() => setPalette(true)} style={{ padding: "6px 0" }}>
-            <Command /> Commands <span className="kbd" style={{ marginLeft: "auto" }}>Ctrl K</span>
+            <Command /> {t("nav.commands")} <span className="kbd" style={{ marginLeft: "auto" }}>Ctrl K</span>
           </button>
           {env && !env.elevated && (
-            <button className="btn sm" onClick={() => api.relaunchElevated()} title="Some removals, cleaners and restore points need administrator rights">
-              <ShieldCheck /> Run as administrator
-            </button>
+            <button className="btn sm" onClick={() => api.relaunchElevated()}><ShieldCheck /> {t("nav.admin")}</button>
           )}
-          {env && (
-            <div className="faint">
-              v{env.version}{env.portable ? " · portable" : ""}{env.elevated ? " · admin" : ""} · offline, no telemetry
-            </div>
-          )}
+          <div className="seg lang" role="group" aria-label="Language / Dil">
+            <button aria-pressed={lang === "tr"} onClick={() => setLang("tr")}>Türkçe</button>
+            <button aria-pressed={lang === "en"} onClick={() => setLang("en")}>English</button>
+          </div>
+          {env && <div className="faint">v{env.version}{env.portable ? " · portable" : ""} · {t("nav.footer")}</div>}
         </div>
       </nav>
 
       <main className="main">
         {error && <div style={{ padding: "12px 24px 0" }}><Banner kind="error">{error}</Banner></div>}
-        {view === "apps" && <AppsView apps={apps} loading={loading} onRefresh={load} onUninstall={uninstall} focusSearch={focusSearch} />}
+        {view === "apps" && <AppsView apps={apps} icons={icons} loading={loading} onRefresh={load} onUninstall={uninstall} focusSearch={focusSearch} />}
         {view === "cleaner" && <CleanerView env={env} toast={toast} />}
         {view === "startup" && <StartupView />}
-        {view === "trace" && <TraceView onReview={review} />}
-        {view === "tools" && <ToolsView onUninstall={uninstall} onReview={review} toast={toast} />}
-        {view === "journal" && <JournalView toast={toast} />}
-        {view === "reclaimed" && <ReclaimedView />}
+        {view === "tools" && <ToolsView icons={icons} onUninstall={uninstall} onReview={review} toast={toast} />}
+        {view === "history" && <HistoryView toast={toast} />}
       </main>
 
       {sheet?.mode === "uninstall" && (
-        <RemovalSheet mode="uninstall" apps={sheet.apps} initialDepth={sheet.depth}
+        <RemovalSheet mode="uninstall" apps={sheet.apps} icons={icons} initialDepth={sheet.depth}
           onClose={(changed) => { setSheet(null); if (changed) load(); }} />
       )}
       {sheet?.mode === "review" && (
-        <RemovalSheet mode="review" app={sheet.app} items={sheet.items} kind={sheet.kind}
-          onClose={(changed) => { setSheet(null); if (changed) toast("Done. Undo from the Journal if needed."); }} />
+        <RemovalSheet mode="review" app={sheet.app} items={sheet.items} kind={sheet.kind} icons={icons}
+          onClose={(changed) => { setSheet(null); if (changed) toast(t("common.done")); }} />
       )}
       {palette && (
-        <Palette apps={apps} onClose={() => setPalette(false)}
+        <Palette apps={apps} icons={icons} onClose={() => setPalette(false)}
           onView={(v) => { setView(v); setPalette(false); }}
           onUninstall={(a) => { setPalette(false); uninstall([a]); }} />
       )}
@@ -147,43 +141,50 @@ export default function App() {
   );
 }
 
-type Entry = { id: string; label: string; hint?: string; icon: typeof Boxes; run: () => void };
+type Entry = { id: string; label: string; hint?: string; icon: React.ReactNode; run: () => void; score: number };
 
-function Palette({ apps, onClose, onView, onUninstall }: {
+function Palette({ apps, icons, onClose, onView, onUninstall }: {
   apps: InstalledApp[];
+  icons: Record<string, string>;
   onClose: () => void;
   onView: (v: ViewId) => void;
   onUninstall: (a: InstalledApp) => void;
 }) {
+  const { t, lang } = useT();
   const [q, setQ] = useState("");
   const [sel, setSel] = useState(0);
 
   const entries = useMemo<Entry[]>(() => {
-    const needle = q.trim().toLowerCase();
-    const views: Entry[] = NAV.map((n) => ({ id: `view:${n.id}`, label: `Go to ${n.label}`, hint: `Ctrl ${n.key}`, icon: n.icon, run: () => onView(n.id) }));
+    const needle = q.trim().toLocaleLowerCase(lang);
     const score = (s: string) => {
-      const t = s.toLowerCase();
+      const x = s.toLocaleLowerCase(lang);
       if (!needle) return 1;
-      if (t.startsWith(needle)) return 3;
-      if (t.includes(needle)) return 2;
-      // subsequence match: "vsc" -> "Visual Studio Code"
+      if (x.startsWith(needle)) return 3;
+      if (x.includes(needle)) return 2;
       let i = 0;
-      for (const c of t) if (c === needle[i]) i++;
+      for (const c of x) if (c === needle[i]) i++;
       return i === needle.length ? 1 : 0;
     };
+    const views: Entry[] = NAV.map((n, i) => ({
+      id: `view:${n.id}`, label: t("palette.go", { name: t(n.label) }), hint: `Ctrl ${i + 1}`,
+      icon: <n.icon />, run: () => onView(n.id), score: score(t(n.label)),
+    }));
     const appEntries: Entry[] = needle
-      ? apps.map((a) => ({ id: a.id, label: `Uninstall ${a.name}`, hint: a.publisher ?? "", icon: Trash2, run: () => onUninstall(a), s: score(a.name) }))
-          .filter((e) => e.s > 0).sort((a, b) => b.s - a.s).slice(0, 30)
+      ? apps.map((a) => ({
+          id: a.id, label: t("palette.uninstall", { name: a.name }), hint: a.publisher ?? "",
+          icon: icons[a.id] ? <AppIcon src={icons[a.id]} name={a.name} size={16} /> : <Trash2 />,
+          run: () => onUninstall(a), score: score(a.name),
+        })).filter((e) => e.score > 0).sort((a, b) => b.score - a.score).slice(0, 30)
       : [];
-    return [...views.filter((v) => score(v.label) > 0), ...appEntries];
-  }, [q, apps, onView, onUninstall]);
+    return [...views.filter((v) => v.score > 0), ...appEntries];
+  }, [q, apps, icons, lang, t, onView, onUninstall]);
 
   useEffect(() => setSel(0), [q]);
 
   return (
     <div className="scrim" onClick={onClose}>
-      <div className="palette" role="dialog" aria-label="Command palette" onClick={(e) => e.stopPropagation()}>
-        <input autoFocus placeholder="Type a command or an app to uninstall…" value={q} onChange={(e) => setQ(e.target.value)}
+      <div className="palette" role="dialog" aria-label={t("nav.commands")} onClick={(e) => e.stopPropagation()}>
+        <input autoFocus placeholder={t("palette.placeholder")} value={q} onChange={(e) => setQ(e.target.value)}
           aria-controls="palette-list" aria-activedescendant={entries[sel]?.id}
           onKeyDown={(e) => {
             if (e.key === "Escape") onClose();
@@ -194,10 +195,10 @@ function Palette({ apps, onClose, onView, onUninstall }: {
         <ul id="palette-list" role="listbox">
           {entries.map((e, i) => (
             <li key={e.id} id={e.id} role="option" aria-selected={i === sel} onMouseEnter={() => setSel(i)} onClick={e.run}>
-              <e.icon /> <span className="trunc">{e.label}</span> {e.hint && <span className="hint trunc">{e.hint}</span>}
+              {e.icon} <span className="trunc">{e.label}</span> {e.hint && <span className="hint trunc">{e.hint}</span>}
             </li>
           ))}
-          {!entries.length && <li className="muted">No matches</li>}
+          {!entries.length && <li className="muted">{t("palette.none")}</li>}
         </ul>
       </div>
     </div>

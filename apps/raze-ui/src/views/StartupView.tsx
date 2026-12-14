@@ -2,15 +2,17 @@ import { useState } from "react";
 import { RefreshCw } from "lucide-react";
 import { api, errorText, type Autorun, type StartupLocation } from "../api";
 import { Banner, Empty, Spinner, Switch, useAsync } from "../components";
+import { useT } from "../i18n";
 
-const WHERE: Record<StartupLocation, string> = {
-  run_key_machine: "Run (all users)",
-  run_key_user: "Run (you)",
-  run_once: "RunOnce",
-  startup_folder: "Startup folder",
-  scheduled_task_logon: "Scheduled task",
-  scheduled_task_boot: "Boot task",
-  service: "Service",
+const WHERE: Record<"tr" | "en", Record<StartupLocation, string>> = {
+  en: {
+    run_key_machine: "All users", run_key_user: "You", run_once: "Once", startup_folder: "Startup folder",
+    scheduled_task_logon: "Scheduled task", scheduled_task_boot: "Boot task", service: "Service",
+  },
+  tr: {
+    run_key_machine: "Tüm kullanıcılar", run_key_user: "Siz", run_once: "Bir kez", startup_folder: "Başlangıç klasörü",
+    scheduled_task_logon: "Zamanlanmış görev", scheduled_task_boot: "Açılış görevi", service: "Servis",
+  },
 };
 
 function seconds(ms: number) {
@@ -18,6 +20,7 @@ function seconds(ms: number) {
 }
 
 export function StartupView() {
+  const { t, lang } = useT();
   const list = useAsync(api.startupList);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
@@ -29,7 +32,7 @@ export function StartupView() {
     setError(null);
     try {
       await api.startupSet(a.entry, on);
-      list.setData(items.map((x) => (x === a ? { ...x, entry: { ...x.entry, enabled: on }, impact: { ...x.impact, est_ms: on ? x.impact.est_ms : x.impact.est_ms } } : x)));
+      list.setData(items.map((x) => (x === a ? { ...x, entry: { ...x.entry, enabled: on }, } : x)));
     } catch (e) {
       setError(errorText(e));
     }
@@ -38,17 +41,17 @@ export function StartupView() {
   return (
     <>
       <div className="head">
-        <h1>Startup</h1>
-        <span className="sub num">Enabled entries cost about {seconds(enabledCost)} at sign-in</span>
+        <h1>{t("start.title")}</h1>
+        <span className="sub num">{t("start.sub", { s: seconds(enabledCost).replace(" s", "") })}</span>
         <span className="spacer" />
-        <button className="btn ghost" onClick={list.reload} disabled={list.loading}><RefreshCw /> Refresh</button>
+        <button className="btn ghost" onClick={list.reload} disabled={list.loading}><RefreshCw /> {t("apps.refresh")}</button>
       </div>
       <div className="content">
         {error && <Banner kind="error">{error}</Banner>}
-        {list.loading ? <Spinner label="Reading autoruns…" /> : !items.length ? <Empty title="Nothing starts with Windows" /> : (
+        {list.loading ? <Spinner /> : !items.length ? <Empty title={t("start.none")} /> : (
           <table className="table">
             <thead>
-              <tr><th style={{ width: 48 }} /><th>Name</th><th>Where</th><th style={{ width: 200 }}>Estimated impact</th></tr>
+              <tr><th style={{ width: 48 }} /><th>{t("start.name")}</th><th>{t("start.where")}</th><th style={{ width: 200 }}>{t("start.impact")}</th></tr>
             </thead>
             <tbody>
               {items.map((a) => {
@@ -56,7 +59,7 @@ export function StartupView() {
                 return (
                   <tr key={key} className="row" onClick={() => setOpen(open === key ? null : key)}>
                     <td onClick={(e) => e.stopPropagation()}>
-                      <Switch checked={a.entry.enabled} onChange={(v) => set(a, v)} label={`Start ${a.entry.name} with Windows`} />
+                      <Switch checked={a.entry.enabled} onChange={(v) => set(a, v)} label={a.entry.name} />
                     </td>
                     <td style={{ maxWidth: 520 }}>
                       <div className="cell-name">
@@ -65,7 +68,7 @@ export function StartupView() {
                       </div>
                       {open === key && <div className="why" style={{ marginTop: 6 }}>{a.impact.factors.join(" · ")}</div>}
                     </td>
-                    <td className="muted">{WHERE[a.entry.location]}</td>
+                    <td className="muted">{WHERE[lang][a.entry.location]}</td>
                     <td>
                       <div className="row-flex">
                         <div className="hbar" style={{ display: "block", flex: 1, padding: 0 }}>
@@ -80,9 +83,7 @@ export function StartupView() {
             </tbody>
           </table>
         )}
-        <p className="faint" style={{ fontSize: 12, marginTop: 16 }}>
-          Estimates come from what each entry launches (runtime, image size, scope), not from a boot trace. Turning an entry off uses the same switch as Task Manager and can be turned back on any time.
-        </p>
+        <p className="faint" style={{ fontSize: 12, marginTop: 16 }}>{t("start.note")}</p>
       </div>
     </>
   );
