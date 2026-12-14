@@ -16,9 +16,12 @@ pub struct Autorun {
     pub impact: Impact,
 }
 
-const APPROVED_RUN: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
-const APPROVED_RUN32: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run32";
-const APPROVED_FOLDER: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\StartupFolder";
+const APPROVED_RUN: &str =
+    r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
+const APPROVED_RUN32: &str =
+    r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run32";
+const APPROVED_FOLDER: &str =
+    r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\StartupFolder";
 
 fn approved_key(hive: &str, location_key: &str, folder: bool) -> String {
     let sub = if folder {
@@ -49,13 +52,22 @@ pub fn image_of(command: &str) -> Option<PathBuf> {
     p.exists().then_some(p)
 }
 
-fn make(name: String, location: StartupLocation, source: String, command: String, enabled: bool) -> Autorun {
+fn make(
+    name: String,
+    location: StartupLocation,
+    source: String,
+    command: String,
+    enabled: bool,
+) -> Autorun {
     let image = image_of(&command);
     let entry = StartupEntry {
         name,
         location,
         source,
-        image_size: image.as_ref().and_then(|p| p.metadata().ok()).map(|m| m.len()),
+        image_size: image
+            .as_ref()
+            .and_then(|p| p.metadata().ok())
+            .map(|m| m.len()),
         image: image.map(|p| p.to_string_lossy().into()),
         command,
         publisher: None,
@@ -90,28 +102,55 @@ pub fn list() -> Vec<Autorun> {
             }
             let enabled = approved(hive, "", true, &name);
             let target = e.path().to_string_lossy().to_string();
-            out.push(make(name, StartupLocation::StartupFolder, folder.to_string_lossy().into(), target, enabled));
+            out.push(make(
+                name,
+                StartupLocation::StartupFolder,
+                folder.to_string_lossy().into(),
+                target,
+                enabled,
+            ));
         }
     }
     for t in tasks::list() {
         // Without parsing triggers we cannot tell logon tasks apart; show updater-like tasks.
         let leaf = t.path.rsplit('\\').next().unwrap_or("").to_lowercase();
-        if leaf.contains("update") || leaf.contains("logon") || leaf.contains("startup") || leaf.contains("launch") {
-            out.push(make(t.path.clone(), StartupLocation::ScheduledTaskLogon, t.path.clone(), t.command, t.enabled));
+        if leaf.contains("update")
+            || leaf.contains("logon")
+            || leaf.contains("startup")
+            || leaf.contains("launch")
+        {
+            out.push(make(
+                t.path.clone(),
+                StartupLocation::ScheduledTaskLogon,
+                t.path.clone(),
+                t.command,
+                t.enabled,
+            ));
         }
     }
     out.extend(third_party_services());
-    out.sort_by(|a, b| b.impact.est_ms.cmp(&a.impact.est_ms).then(a.entry.name.cmp(&b.entry.name)));
+    out.sort_by(|a, b| {
+        b.impact
+            .est_ms
+            .cmp(&a.impact.est_ms)
+            .then(a.entry.name.cmp(&b.entry.name))
+    });
     out
 }
 
 fn startup_folders() -> Vec<(&'static str, PathBuf)> {
     let mut v = Vec::new();
     if let Some(r) = sys::env_path("APPDATA") {
-        v.push(("HKCU", r.join(r"Microsoft\Windows\Start Menu\Programs\Startup")));
+        v.push((
+            "HKCU",
+            r.join(r"Microsoft\Windows\Start Menu\Programs\Startup"),
+        ));
     }
     if let Some(p) = sys::env_path("ProgramData") {
-        v.push(("HKLM", p.join(r"Microsoft\Windows\Start Menu\Programs\Startup")));
+        v.push((
+            "HKLM",
+            p.join(r"Microsoft\Windows\Start Menu\Programs\Startup"),
+        ));
     }
     v
 }
@@ -119,19 +158,31 @@ fn startup_folders() -> Vec<(&'static str, PathBuf)> {
 /// Auto-start Win32 services whose image lives outside the Windows folder.
 fn third_party_services() -> Vec<Autorun> {
     let base = r"HKLM\SYSTEM\CurrentControlSet\Services";
-    let windir = sys::env("SystemRoot").unwrap_or_else(|| r"C:\Windows".into()).to_lowercase();
+    let windir = sys::env("SystemRoot")
+        .unwrap_or_else(|| r"C:\Windows".into())
+        .to_lowercase();
     let mut out = Vec::new();
     for name in reg::subkeys(base) {
-        let Ok(k) = reg::open(&format!(r"{base}\{name}")) else { continue };
+        let Ok(k) = reg::open(&format!(r"{base}\{name}")) else {
+            continue;
+        };
         if reg::dword(&k, "Type").unwrap_or(0) & 0x30 == 0 || reg::dword(&k, "Start") != Some(2) {
             continue;
         }
-        let image = reg::string(&k, "ImagePath").map(|p| sys::expand_env(&p)).unwrap_or_default();
+        let image = reg::string(&k, "ImagePath")
+            .map(|p| sys::expand_env(&p))
+            .unwrap_or_default();
         let lower = image.to_lowercase();
-        if lower.is_empty() || lower.contains(&windir) || lower.starts_with(r"\systemroot") || lower.starts_with("system32") {
+        if lower.is_empty()
+            || lower.contains(&windir)
+            || lower.starts_with(r"\systemroot")
+            || lower.starts_with("system32")
+        {
             continue;
         }
-        let display = reg::string(&k, "DisplayName").filter(|d| !d.starts_with('@')).unwrap_or(name.clone());
+        let display = reg::string(&k, "DisplayName")
+            .filter(|d| !d.starts_with('@'))
+            .unwrap_or(name.clone());
         out.push(make(display, StartupLocation::Service, name, image, true));
     }
     out
@@ -144,24 +195,46 @@ pub fn set_enabled(a: &StartupEntry, enabled: bool) -> std::io::Result<()> {
             write_approved(&a.source[..4], &a.source, false, &a.name, enabled)
         }
         StartupLocation::StartupFolder => {
-            let hive = if a.source.to_lowercase().contains("programdata") { "HKLM" } else { "HKCU" };
+            let hive = if a.source.to_lowercase().contains("programdata") {
+                "HKLM"
+            } else {
+                "HKCU"
+            };
             write_approved(hive, "", true, &a.name, enabled)
         }
-        StartupLocation::ScheduledTaskLogon | StartupLocation::ScheduledTaskBoot => tasks::set_enabled(&a.source, enabled),
-        StartupLocation::Service => crate::services::set_start(&a.source, if enabled { "auto" } else { "demand" }),
+        StartupLocation::ScheduledTaskLogon | StartupLocation::ScheduledTaskBoot => {
+            tasks::set_enabled(&a.source, enabled)
+        }
+        StartupLocation::Service => {
+            crate::services::set_start(&a.source, if enabled { "auto" } else { "demand" })
+        }
     }
 }
 
-fn write_approved(hive: &str, location_key: &str, folder: bool, name: &str, enabled: bool) -> std::io::Result<()> {
+fn write_approved(
+    hive: &str,
+    location_key: &str,
+    folder: bool,
+    name: &str,
+    enabled: bool,
+) -> std::io::Result<()> {
     let key = approved_key(hive, location_key, folder);
     let (root, sub) = reg::split(&key)?;
-    let (k, _) = winreg::RegKey::predef(root)
-        .create_subkey_with_flags(sub, winreg::enums::KEY_ALL_ACCESS | winreg::enums::KEY_WOW64_64KEY)?;
+    let (k, _) = winreg::RegKey::predef(root).create_subkey_with_flags(
+        sub,
+        winreg::enums::KEY_ALL_ACCESS | winreg::enums::KEY_WOW64_64KEY,
+    )?;
     let mut bytes = vec![if enabled { 0x02 } else { 0x03 }, 0, 0, 0];
     // Bytes 4..12: FILETIME of the change (Task Manager shows it as "disabled on").
     let ft = filetime_now();
     bytes.extend_from_slice(&ft.to_le_bytes());
-    k.set_raw_value(name, &winreg::RegValue { bytes, vtype: winreg::enums::REG_BINARY })
+    k.set_raw_value(
+        name,
+        &winreg::RegValue {
+            bytes,
+            vtype: winreg::enums::REG_BINARY,
+        },
+    )
 }
 
 fn filetime_now() -> u64 {

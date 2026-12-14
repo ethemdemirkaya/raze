@@ -62,7 +62,9 @@ pub fn name_related(fp: &Fingerprint, name: &str) -> bool {
     if fp.publisher_squashed.as_deref() == Some(sq.as_str()) {
         return true;
     }
-    if fp.base_squashed.len() >= 4 && (sq.contains(&fp.base_squashed) || (sq.len() >= 4 && fp.base_squashed.contains(&sq))) {
+    if fp.base_squashed.len() >= 4
+        && (sq.contains(&fp.base_squashed) || (sq.len() >= 4 && fp.base_squashed.contains(&sq)))
+    {
         return true;
     }
     token_overlap(&fp.name_tokens, &tokens(name)) > 0.0
@@ -138,7 +140,8 @@ pub fn fs_candidates(fp: &Fingerprint, roots: &[ScanRoot], depth: Depth) -> Vec<
                 push(entry.path(), &mut out);
                 if entry.file_type().is_dir() {
                     // A publisher folder: the product folder usually sits one level inside.
-                    let is_publisher = fp.publisher_squashed.as_deref() == Some(squash(&name).as_str());
+                    let is_publisher =
+                        fp.publisher_squashed.as_deref() == Some(squash(&name).as_str());
                     if is_publisher {
                         if let Ok(children) = std::fs::read_dir(entry.path()) {
                             for child in children.flatten() {
@@ -158,11 +161,21 @@ pub fn fs_candidates(fp: &Fingerprint, roots: &[ScanRoot], depth: Depth) -> Vec<
 
 /// Score candidates, apply sibling correlation, thresholds and nesting, and return leftovers
 /// sorted by kind then path.
-pub fn rank(found: Vec<Found>, target: &Fingerprint, others: &[Fingerprint], depth: Depth) -> Vec<Leftover> {
+pub fn rank(
+    found: Vec<Found>,
+    target: &Fingerprint,
+    others: &[Fingerprint],
+    depth: Depth,
+) -> Vec<Leftover> {
     let mut scored: Vec<Leftover> = Vec::new();
     for mut f in found {
         let leaf_sq = squash(
-            f.candidate.path.trim_end_matches(['\\', '/']).rsplit(['\\', '/']).next().unwrap_or(""),
+            f.candidate
+                .path
+                .trim_end_matches(['\\', '/'])
+                .rsplit(['\\', '/'])
+                .next()
+                .unwrap_or(""),
         );
         // Sibling correlation: how many other installed apps would also claim this item?
         // A claim only counts if it is at least as strong in kind as ours: another app merely
@@ -171,7 +184,9 @@ pub fn rank(found: Vec<Found>, target: &Fingerprint, others: &[Fingerprint], dep
         f.candidate.claimed_by_others = others
             .iter()
             .filter(|o| {
-                if o.publisher_squashed.is_some() && o.publisher_squashed.as_deref() == Some(leaf_sq.as_str()) {
+                if o.publisher_squashed.is_some()
+                    && o.publisher_squashed.as_deref() == Some(leaf_sq.as_str())
+                {
                     return true;
                 }
                 let theirs = score(o, &f.candidate);
@@ -204,10 +219,15 @@ pub fn rank(found: Vec<Found>, target: &Fingerprint, others: &[Fingerprint], dep
         let p = l.path.to_lowercase();
         !parents.iter().any(|(pk, pp)| {
             let family = match pk {
-                TraceKind::Folder => matches!(l.kind, TraceKind::Folder | TraceKind::File | TraceKind::Shortcut),
+                TraceKind::Folder => matches!(
+                    l.kind,
+                    TraceKind::Folder | TraceKind::File | TraceKind::Shortcut
+                ),
                 _ => l.kind.is_registry(),
             };
-            family && (p.starts_with(&format!("{pp}\\")) || (l.kind == TraceKind::RegistryValue && p == *pp))
+            family
+                && (p.starts_with(&format!("{pp}\\"))
+                    || (l.kind == TraceKind::RegistryValue && p == *pp))
         })
     });
 
@@ -260,14 +280,21 @@ mod tests {
         // Leftovers of the removed app.
         let install = m.dir("Program Files/Frobnicator");
         m.file("Program Files/Frobnicator/cache.bin", 1000);
-        m.file("Users/tester/AppData/Roaming/Quux Labs/Frobnicator/settings.json", 200);
+        m.file(
+            "Users/tester/AppData/Roaming/Quux Labs/Frobnicator/settings.json",
+            200,
+        );
         m.file("ProgramData/Frobnicator/log.txt", 50);
         // Shared publisher folder: another Quux Labs app is still installed.
         m.file("Users/tester/AppData/Roaming/Quux Labs/Zapper/z.json", 10);
         // Unrelated.
         m.file("Users/tester/AppData/Local/Spotify/x", 10);
 
-        let target = app("Frobnicator 2.1", "Quux Labs", Some(install.to_string_lossy().into()));
+        let target = app(
+            "Frobnicator 2.1",
+            "Quux Labs",
+            Some(install.to_string_lossy().into()),
+        );
         let other = app("Zapper", "Quux Labs", None);
         let fp = Fingerprint::of(&target);
         let others = vec![Fingerprint::of(&other)];
@@ -276,12 +303,29 @@ mod tests {
         let leftovers = rank(found, &fp, &others, Depth::Moderate);
         let paths: Vec<String> = leftovers
             .iter()
-            .map(|l| l.path.replace('\\', "/").rsplit_once(m.root().to_str().unwrap().replace('\\', "/").as_str()).map(|(_, r)| r.to_string()).unwrap_or_else(|| l.path.clone()))
+            .map(|l| {
+                l.path
+                    .replace('\\', "/")
+                    .rsplit_once(m.root().to_str().unwrap().replace('\\', "/").as_str())
+                    .map(|(_, r)| r.to_string())
+                    .unwrap_or_else(|| l.path.clone())
+            })
             .collect();
 
-        assert!(paths.iter().any(|p| p.ends_with("Program Files/Frobnicator")), "{paths:?}");
-        assert!(paths.iter().any(|p| p.ends_with("Quux Labs/Frobnicator")), "{paths:?}");
-        assert!(paths.iter().any(|p| p.ends_with("ProgramData/Frobnicator")), "{paths:?}");
+        assert!(
+            paths
+                .iter()
+                .any(|p| p.ends_with("Program Files/Frobnicator")),
+            "{paths:?}"
+        );
+        assert!(
+            paths.iter().any(|p| p.ends_with("Quux Labs/Frobnicator")),
+            "{paths:?}"
+        );
+        assert!(
+            paths.iter().any(|p| p.ends_with("ProgramData/Frobnicator")),
+            "{paths:?}"
+        );
         assert!(!paths.iter().any(|p| p.contains("Zapper")), "{paths:?}");
         assert!(!paths.iter().any(|p| p.contains("Spotify")), "{paths:?}");
         // The shared publisher folder may be shown, but never preselected.
@@ -292,7 +336,10 @@ mod tests {
         }
         // Nested cache.bin is folded into its selected parent.
         assert!(!paths.iter().any(|p| p.ends_with("cache.bin")), "{paths:?}");
-        let install_item = leftovers.iter().find(|l| l.path.ends_with("Frobnicator") && l.confidence >= 97).unwrap();
+        let install_item = leftovers
+            .iter()
+            .find(|l| l.path.ends_with("Frobnicator") && l.confidence >= 97)
+            .unwrap();
         assert_eq!(install_item.size_bytes, 1000);
         assert!(install_item.selected);
     }
@@ -302,15 +349,32 @@ mod tests {
         let m = FakeMachine::new();
         let old = m.dir("Program Files (x86)/7-Zip");
         let new = m.dir("Program Files/7-Zip");
-        let target = app("7-Zip 22.01", "Igor Pavlov", Some(old.to_string_lossy().into()));
-        let sibling = app("7-Zip 25.00 (x64)", "Igor Pavlov", Some(new.to_string_lossy().into()));
+        let target = app(
+            "7-Zip 22.01",
+            "Igor Pavlov",
+            Some(old.to_string_lossy().into()),
+        );
+        let sibling = app(
+            "7-Zip 25.00 (x64)",
+            "Igor Pavlov",
+            Some(new.to_string_lossy().into()),
+        );
         let fp = Fingerprint::of(&target);
         let found = fs_candidates(&fp, &roots(&m), Depth::Moderate);
         let ranked = rank(found, &fp, &[Fingerprint::of(&sibling)], Depth::Moderate);
-        let mine = ranked.iter().find(|l| l.path.contains("(x86)")).expect("own folder listed");
+        let mine = ranked
+            .iter()
+            .find(|l| l.path.contains("(x86)"))
+            .expect("own folder listed");
         assert!(mine.selected && mine.confidence >= 90, "{mine:?}");
         // The sibling's folder must never be preselected.
-        assert!(ranked.iter().filter(|l| !l.path.contains("(x86)")).all(|l| !l.selected), "{ranked:?}");
+        assert!(
+            ranked
+                .iter()
+                .filter(|l| !l.path.contains("(x86)"))
+                .all(|l| !l.selected),
+            "{ranked:?}"
+        );
     }
 
     #[test]

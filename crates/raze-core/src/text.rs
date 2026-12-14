@@ -2,10 +2,45 @@
 
 /// Words that say nothing about *which* app something belongs to.
 const NOISE: &[&str] = &[
-    "the", "and", "for", "inc", "llc", "ltd", "gmbh", "corp", "corporation", "co", "company",
-    "software", "technologies", "technology", "systems", "studio", "studios", "app", "application",
-    "x64", "x86", "64", "32", "bit", "64bit", "32bit", "win", "win64", "win32", "windows", "edition",
-    "version", "setup", "installer", "update", "free", "pro", "en", "us",
+    "the",
+    "and",
+    "for",
+    "inc",
+    "llc",
+    "ltd",
+    "gmbh",
+    "corp",
+    "corporation",
+    "co",
+    "company",
+    "software",
+    "technologies",
+    "technology",
+    "systems",
+    "studio",
+    "studios",
+    "app",
+    "application",
+    "x64",
+    "x86",
+    "64",
+    "32",
+    "bit",
+    "64bit",
+    "32bit",
+    "win",
+    "win64",
+    "win32",
+    "windows",
+    "edition",
+    "version",
+    "setup",
+    "installer",
+    "update",
+    "free",
+    "pro",
+    "en",
+    "us",
 ];
 
 /// Lowercase alphanumeric tokens with noise words, version numbers and very short words removed.
@@ -44,11 +79,20 @@ pub fn squash(s: &str) -> String {
 pub fn base_name(display_name: &str) -> String {
     let mut words: Vec<&str> = display_name.split_whitespace().collect();
     while let Some(last) = words.last() {
-        let l = last.trim_matches(|c| c == '(' || c == ')').to_ascii_lowercase();
-        let versionish = l.chars().next().is_some_and(|c| c.is_ascii_digit() || c == 'v')
+        let l = last
+            .trim_matches(|c| c == '(' || c == ')')
+            .to_ascii_lowercase();
+        let versionish = l
+            .chars()
+            .next()
+            .is_some_and(|c| c.is_ascii_digit() || c == 'v')
             && l.chars().any(|c| c.is_ascii_digit())
-            && l.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-');
-        let archish = matches!(l.as_str(), "x64" | "x86" | "64-bit" | "32-bit" | "arm64" | "(x64)" | "(x86)");
+            && l.chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-');
+        let archish = matches!(
+            l.as_str(),
+            "x64" | "x86" | "64-bit" | "32-bit" | "arm64" | "(x64)" | "(x86)"
+        );
         if words.len() > 1 && (versionish || archish) {
             words.pop();
         } else {
@@ -73,7 +117,10 @@ mod tests {
 
     #[test]
     fn tokens_drop_noise_and_versions() {
-        assert_eq!(tokens("Mozilla Firefox (x64 en-US) 128.0.3"), ["mozilla", "firefox"]);
+        assert_eq!(
+            tokens("Mozilla Firefox (x64 en-US) 128.0.3"),
+            ["mozilla", "firefox"]
+        );
         assert_eq!(tokens("JetBrains Toolbox App"), ["jetbrains", "toolbox"]);
     }
 

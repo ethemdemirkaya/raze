@@ -44,13 +44,19 @@ pub fn sha256_file(path: &Path) -> Result<String> {
 pub fn find_duplicates(roots: &[PathBuf], min_size: u64) -> Result<Vec<DuplicateGroup>> {
     let mut by_size: BTreeMap<u64, Vec<PathBuf>> = BTreeMap::new();
     for root in roots {
-        for entry in walkdir::WalkDir::new(root).into_iter().filter_map(|e| e.ok()) {
+        for entry in walkdir::WalkDir::new(root)
+            .into_iter()
+            .filter_map(|e| e.ok())
+        {
             if !entry.file_type().is_file() {
                 continue;
             }
             let Ok(meta) = entry.metadata() else { continue };
             if meta.len() >= min_size.max(1) {
-                by_size.entry(meta.len()).or_default().push(entry.into_path());
+                by_size
+                    .entry(meta.len())
+                    .or_default()
+                    .push(entry.into_path());
             }
         }
     }
@@ -85,7 +91,11 @@ pub fn find_duplicates(roots: &[PathBuf], min_size: u64) -> Result<Vec<Duplicate
             });
         }
     }
-    groups.sort_by(|a, b| b.reclaimable().cmp(&a.reclaimable()).then_with(|| a.keep.cmp(&b.keep)));
+    groups.sort_by(|a, b| {
+        b.reclaimable()
+            .cmp(&a.reclaimable())
+            .then_with(|| a.keep.cmp(&b.keep))
+    });
     Ok(groups)
 }
 

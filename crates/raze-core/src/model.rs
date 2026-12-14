@@ -7,11 +7,23 @@ use serde::{Deserialize, Serialize};
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Source {
     /// A classic `...\CurrentVersion\Uninstall\<key>` entry (MSI or EXE installer).
-    Registry { hive: Hive, view: Arch, key: String },
-    Winget { id: String },
-    Chocolatey { id: String },
-    Scoop { bucket: String },
-    Msix { package_full_name: String },
+    Registry {
+        hive: Hive,
+        view: Arch,
+        key: String,
+    },
+    Winget {
+        id: String,
+    },
+    Chocolatey {
+        id: String,
+    },
+    Scoop {
+        bucket: String,
+    },
+    Msix {
+        package_full_name: String,
+    },
 }
 
 impl Source {

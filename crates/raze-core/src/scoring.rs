@@ -34,7 +34,13 @@ impl Fingerprint {
         let display_location = app
             .install_location
             .as_deref()
-            .map(|l| l.trim().trim_matches('"').replace('/', "\\").trim_end_matches('\\').to_string())
+            .map(|l| {
+                l.trim()
+                    .trim_matches('"')
+                    .replace('/', "\\")
+                    .trim_end_matches('\\')
+                    .to_string()
+            })
             .filter(|l| l.len() > 3);
         let publisher_squashed = app
             .publisher
@@ -68,8 +74,16 @@ impl Fingerprint {
 
 /// Uninstaller executables that tell us nothing about the app.
 const GENERIC_EXES: &[&str] = &[
-    "msiexec.exe", "rundll32.exe", "cmd.exe", "powershell.exe", "uninstall.exe", "uninst.exe",
-    "unins000.exe", "setup.exe", "update.exe", "uninstaller.exe",
+    "msiexec.exe",
+    "rundll32.exe",
+    "cmd.exe",
+    "powershell.exe",
+    "uninstall.exe",
+    "uninst.exe",
+    "unins000.exe",
+    "setup.exe",
+    "update.exe",
+    "uninstaller.exe",
 ];
 
 fn exe_name(cmd: &str) -> Option<String> {
@@ -187,7 +201,10 @@ pub fn score(fp: &Fingerprint, c: &Candidate) -> Score {
             if overlap >= 0.999 {
                 acc.signal(0.65, "name contains every word of the app name");
             } else if overlap > 0.0 {
-                acc.signal(0.30 * overlap, format!("name shares {:.0}% of the app name", overlap * 100.0));
+                acc.signal(
+                    0.30 * overlap,
+                    format!("name shares {:.0}% of the app name", overlap * 100.0),
+                );
             } else if leaf_sq.len() >= 4 && fp.base_squashed.contains(&leaf_sq) {
                 acc.signal(0.25, "name is an abbreviation of the app name");
             }
@@ -220,7 +237,10 @@ pub fn score(fp: &Fingerprint, c: &Candidate) -> Score {
         }
         if leaf_sq == *pub_sq {
             if c.claimed_by_others == 0 {
-                acc.signal(0.45, "publisher folder with no other app from this publisher installed");
+                acc.signal(
+                    0.45,
+                    "publisher folder with no other app from this publisher installed",
+                );
             } else {
                 acc.penalise(0.3, "publisher folder shared with other installed apps");
             }
@@ -244,7 +264,10 @@ pub fn score(fp: &Fingerprint, c: &Candidate) -> Score {
         let factor = if c.claimed_by_others == 1 { 0.45 } else { 0.25 };
         acc.penalise(
             factor,
-            format!("also matches {} other installed app(s)", c.claimed_by_others),
+            format!(
+                "also matches {} other installed app(s)",
+                c.claimed_by_others
+            ),
         );
     }
 
@@ -269,7 +292,9 @@ mod tests {
             publisher: Some("Acme Software, Inc.".into()),
             install_date: Some("2026-11-02".into()),
             install_location: Some(r"C:\Program Files\Acme\Widget\".into()),
-            uninstall_command: Some(r#""C:\Program Files\Acme\Widget\widget-uninst.exe" /S"#.into()),
+            uninstall_command: Some(
+                r#""C:\Program Files\Acme\Widget\widget-uninst.exe" /S"#.into(),
+            ),
             quiet_uninstall_command: None,
             size_bytes: None,
             arch: Arch::X64,
@@ -298,21 +323,33 @@ mod tests {
         let fp = Fingerprint::of(&app());
         assert_eq!(fp.base_squashed, "acmewidget");
         assert_eq!(fp.publisher_squashed.as_deref(), Some("acme"));
-        assert_eq!(fp.install_location.as_deref(), Some(r"c:\program files\acme\widget"));
+        assert_eq!(
+            fp.install_location.as_deref(),
+            Some(r"c:\program files\acme\widget")
+        );
         assert_eq!(fp.executables, ["widget-uninst.exe"]);
     }
 
     #[test]
     fn install_folder_is_near_certain() {
         let fp = Fingerprint::of(&app());
-        let s = score(&fp, &cand(TraceKind::Folder, r"C:\Program Files\Acme\Widget\plugins"));
+        let s = score(
+            &fp,
+            &cand(TraceKind::Folder, r"C:\Program Files\Acme\Widget\plugins"),
+        );
         assert!(s.confidence >= 97, "{s:?}");
     }
 
     #[test]
     fn exact_name_under_publisher_is_high() {
         let fp = Fingerprint::of(&app());
-        let s = score(&fp, &cand(TraceKind::Folder, r"C:\Users\u\AppData\Roaming\Acme\AcmeWidget"));
+        let s = score(
+            &fp,
+            &cand(
+                TraceKind::Folder,
+                r"C:\Users\u\AppData\Roaming\Acme\AcmeWidget",
+            ),
+        );
         assert!(s.confidence >= 85, "{s:?}");
     }
 
@@ -331,7 +368,10 @@ mod tests {
     #[test]
     fn unrelated_item_scores_zero() {
         let fp = Fingerprint::of(&app());
-        let s = score(&fp, &cand(TraceKind::Folder, r"C:\Users\u\AppData\Local\Spotify"));
+        let s = score(
+            &fp,
+            &cand(TraceKind::Folder, r"C:\Users\u\AppData\Local\Spotify"),
+        );
         assert_eq!(s.confidence, 0);
     }
 

@@ -48,7 +48,10 @@ pub fn split_command(cmd: &str) -> Option<CommandLine> {
         });
     }
     let lower = cmd.to_ascii_lowercase();
-    let end = lower.find(".exe").map(|i| i + 4).unwrap_or_else(|| lower.find(' ').unwrap_or(cmd.len()));
+    let end = lower
+        .find(".exe")
+        .map(|i| i + 4)
+        .unwrap_or_else(|| lower.find(' ').unwrap_or(cmd.len()));
     Some(CommandLine {
         program: cmd[..end].trim().to_string(),
         args: cmd[end..].trim().to_string(),
@@ -68,7 +71,10 @@ pub fn msi_product_code(cmd: &str) -> Option<String> {
 fn quiet_switch(program: &str, args: &str) -> Option<&'static str> {
     let p = program.to_ascii_lowercase();
     let file = p.rsplit('\\').next().unwrap_or(&p);
-    if file.starts_with("unins") && file.ends_with(".exe") && file.chars().any(|c| c.is_ascii_digit()) {
+    if file.starts_with("unins")
+        && file.ends_with(".exe")
+        && file.chars().any(|c| c.is_ascii_digit())
+    {
         return Some("/VERYSILENT /SUPPRESSMSGBOXES /NORESTART"); // Inno Setup
     }
     if args.to_ascii_lowercase().contains("--uninstall") {
@@ -94,7 +100,11 @@ pub fn plan(app: &InstalledApp, mode: Mode) -> Option<CommandLine> {
         return Some(c);
     }
     if quiet {
-        if let Some(q) = app.quiet_uninstall_command.as_deref().and_then(split_command) {
+        if let Some(q) = app
+            .quiet_uninstall_command
+            .as_deref()
+            .and_then(split_command)
+        {
             return Some(q);
         }
     }
@@ -114,7 +124,11 @@ pub fn plan(app: &InstalledApp, mode: Mode) -> Option<CommandLine> {
     let mut c = split_command(raw)?;
     if quiet {
         if let Some(sw) = quiet_switch(&c.program, &c.args) {
-            if !c.args.to_ascii_lowercase().contains(&sw[..2].to_ascii_lowercase()) {
+            if !c
+                .args
+                .to_ascii_lowercase()
+                .contains(&sw[..2].to_ascii_lowercase())
+            {
                 c.args = format!("{} {sw}", c.args).trim().to_string();
             }
         }
@@ -164,7 +178,10 @@ pub struct Outcome {
 /// up to `grace`, for the app's registry entry to disappear.
 pub fn run(app: &InstalledApp, mode: Mode, grace: Duration) -> std::io::Result<Outcome> {
     let cmd = plan(app, mode).ok_or_else(|| {
-        std::io::Error::new(std::io::ErrorKind::NotFound, "this app has no uninstaller; use forced removal")
+        std::io::Error::new(
+            std::io::ErrorKind::NotFound,
+            "this app has no uninstaller; use forced removal",
+        )
     })?;
     let started = Instant::now();
     let status = Command::new(&cmd.program).raw_arg(&cmd.args).status()?;
@@ -206,7 +223,11 @@ mod tests {
             quiet_uninstall_command: None,
             size_bytes: None,
             arch: Arch::X64,
-            source: Source::Registry { hive: Hive::Hklm, view: Arch::X64, key: "k".into() },
+            source: Source::Registry {
+                hive: Hive::Hklm,
+                view: Arch::X64,
+                key: "k".into(),
+            },
             icon_path: None,
             system_component: false,
             user_scope: None,
@@ -218,11 +239,17 @@ mod tests {
     fn splits_quoted_and_bare_commands() {
         assert_eq!(
             split_command(r#""C:\Program Files\Foo\uninst.exe" /x --y"#).unwrap(),
-            CommandLine { program: r"C:\Program Files\Foo\uninst.exe".into(), args: "/x --y".into() }
+            CommandLine {
+                program: r"C:\Program Files\Foo\uninst.exe".into(),
+                args: "/x --y".into()
+            }
         );
         assert_eq!(
             split_command(r"C:\Program Files\Foo\uninst.exe /x").unwrap(),
-            CommandLine { program: r"C:\Program Files\Foo\uninst.exe".into(), args: "/x".into() }
+            CommandLine {
+                program: r"C:\Program Files\Foo\uninst.exe".into(),
+                args: "/x".into()
+            }
         );
     }
 
@@ -231,24 +258,50 @@ mod tests {
         let a = app("MsiExec.exe /I{12345678-1234-1234-1234-123456789ABC}");
         let c = plan(&a, Mode::Quiet).unwrap();
         assert_eq!(c.program, "msiexec.exe");
-        assert_eq!(c.args, "/x {12345678-1234-1234-1234-123456789ABC} /qn /norestart");
-        assert_eq!(plan(&a, Mode::Interactive).unwrap().args, "/x {12345678-1234-1234-1234-123456789ABC}");
+        assert_eq!(
+            c.args,
+            "/x {12345678-1234-1234-1234-123456789ABC} /qn /norestart"
+        );
+        assert_eq!(
+            plan(&a, Mode::Interactive).unwrap().args,
+            "/x {12345678-1234-1234-1234-123456789ABC}"
+        );
     }
 
     #[test]
     fn quiet_switches_by_technology() {
-        assert!(plan(&app(r#""C:\P\unins000.exe""#), Mode::Quiet).unwrap().args.contains("/VERYSILENT"));
-        assert_eq!(plan(&app(r#""C:\P\uninstall.exe""#), Mode::Quiet).unwrap().args, "/S");
-        assert_eq!(plan(&app(r#""C:\P\uninstall.exe" /S"#), Mode::Quiet).unwrap().args, "/S");
-        assert_eq!(plan(&app(r#""C:\P\weird.exe""#), Mode::Quiet).unwrap().args, "");
+        assert!(plan(&app(r#""C:\P\unins000.exe""#), Mode::Quiet)
+            .unwrap()
+            .args
+            .contains("/VERYSILENT"));
+        assert_eq!(
+            plan(&app(r#""C:\P\uninstall.exe""#), Mode::Quiet)
+                .unwrap()
+                .args,
+            "/S"
+        );
+        assert_eq!(
+            plan(&app(r#""C:\P\uninstall.exe" /S"#), Mode::Quiet)
+                .unwrap()
+                .args,
+            "/S"
+        );
+        assert_eq!(
+            plan(&app(r#""C:\P\weird.exe""#), Mode::Quiet).unwrap().args,
+            ""
+        );
     }
 
     #[test]
     fn managed_apps_go_through_their_manager() {
         let mut a = app("x.exe");
-        a.managed_by = Some(Source::Winget { id: "Foo.Bar".into() });
+        a.managed_by = Some(Source::Winget {
+            id: "Foo.Bar".into(),
+        });
         let c = plan(&a, Mode::Quiet).unwrap();
         assert_eq!(c.program, "winget.exe");
-        assert!(c.args.starts_with("uninstall --id Foo.Bar --exact --silent"));
+        assert!(c
+            .args
+            .starts_with("uninstall --id Foo.Bar --exact --silent"));
     }
 }

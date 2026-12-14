@@ -29,7 +29,9 @@ fn blank(id: String, name: String, source: Source) -> InstalledApp {
 }
 
 fn on_path(exe: &str) -> bool {
-    sys::run_capture("where.exe", &[exe]).map(|(ok, _)| ok).unwrap_or(false)
+    sys::run_capture("where.exe", &[exe])
+        .map(|(ok, _)| ok)
+        .unwrap_or(false)
 }
 
 // ---- WinGet ---------------------------------------------------------------------------------
@@ -41,14 +43,24 @@ pub fn winget() -> Vec<InstalledApp> {
     }
     let Ok((true, out)) = sys::run_capture(
         "winget.exe",
-        &["list", "--source", "winget", "--accept-source-agreements", "--disable-interactivity"],
+        &[
+            "list",
+            "--source",
+            "winget",
+            "--accept-source-agreements",
+            "--disable-interactivity",
+        ],
     ) else {
         return Vec::new();
     };
     parse_winget_table(&out)
         .into_iter()
         .map(|row| {
-            let mut a = blank(format!("winget:{}", row.id), row.name, Source::Winget { id: row.id });
+            let mut a = blank(
+                format!("winget:{}", row.id),
+                row.name,
+                Source::Winget { id: row.id },
+            );
             a.version = Some(row.version).filter(|v| !v.is_empty());
             a
         })
@@ -70,7 +82,10 @@ pub fn parse_winget_table(out: &str) -> Vec<WingetRow> {
         .lines()
         .map(|l| l.rsplit('\r').next().unwrap_or(l))
         .collect();
-    let Some(rule) = lines.iter().position(|l| l.trim_start().starts_with("---") && l.trim().chars().all(|c| c == '-')) else {
+    let Some(rule) = lines
+        .iter()
+        .position(|l| l.trim_start().starts_with("---") && l.trim().chars().all(|c| c == '-'))
+    else {
         return Vec::new();
     };
     let Some(header) = rule.checked_sub(1).map(|i| lines[i]) else {
@@ -88,7 +103,11 @@ pub fn parse_winget_table(out: &str) -> Vec<WingetRow> {
     }
     let col = |chars: &[char], i: usize| -> String {
         let s = starts[i].min(chars.len());
-        let e = starts.get(i + 1).copied().unwrap_or(chars.len()).min(chars.len());
+        let e = starts
+            .get(i + 1)
+            .copied()
+            .unwrap_or(chars.len())
+            .min(chars.len());
         chars[s..e].iter().collect::<String>().trim().to_string()
     };
     lines[rule + 1..]
@@ -129,7 +148,8 @@ pub fn parse_choco(out: &str) -> Vec<(String, String)> {
     out.lines()
         .filter_map(|l| {
             let (id, v) = l.trim().split_once('|')?;
-            (!id.is_empty() && !id.ends_with(".install") && id != "chocolatey").then(|| (id.to_string(), v.to_string()))
+            (!id.is_empty() && !id.ends_with(".install") && id != "chocolatey")
+                .then(|| (id.to_string(), v.to_string()))
         })
         .collect()
 }
@@ -168,7 +188,11 @@ pub fn scoop_from(apps_dir: &std::path::Path) -> Vec<InstalledApp> {
             .as_ref()
             .and_then(|v| v.get("bucket")?.as_str().map(str::to_string))
             .unwrap_or_else(|| "main".into());
-        let mut a = blank(format!("scoop:{name}"), name.clone(), Source::Scoop { bucket });
+        let mut a = blank(
+            format!("scoop:{name}"),
+            name.clone(),
+            Source::Scoop { bucket },
+        );
         a.version = manifest
             .as_ref()
             .and_then(|m| m.get("version")?.as_str().map(str::to_string));
@@ -220,7 +244,11 @@ pub fn parse_msix_json(out: &str) -> Vec<InstalledApp> {
             a.version = s("Version");
             a.publisher = s("Publisher").map(|p| publisher_cn(&p));
             a.install_location = s("InstallLocation");
-            if let Some(n) = a.install_location.as_deref().and_then(manifest_display_name) {
+            if let Some(n) = a
+                .install_location
+                .as_deref()
+                .and_then(manifest_display_name)
+            {
                 a.name = n;
             }
             a.arch = match p.get("Architecture").and_then(|x| x.as_i64()) {
@@ -239,7 +267,11 @@ pub fn parse_msix_json(out: &str) -> Vec<InstalledApp> {
 /// `NET Native Runtime 2.2`. Used when the manifest has no literal display name.
 pub fn pretty_package_name(name: &str) -> String {
     let segments: Vec<&str> = name.split('.').collect();
-    let rest = if segments.len() > 1 { &segments[1..] } else { &segments[..] };
+    let rest = if segments.len() > 1 {
+        &segments[1..]
+    } else {
+        &segments[..]
+    };
     let mut words: Vec<String> = Vec::new();
     for seg in rest {
         if seg.chars().all(|c| c.is_ascii_digit()) {
@@ -257,7 +289,9 @@ pub fn pretty_package_name(name: &str) -> String {
         for (i, &c) in chars.iter().enumerate() {
             let boundary = i > 0
                 && c.is_uppercase()
-                && (chars[i - 1].is_lowercase() || chars.get(i + 1).is_some_and(|n| n.is_lowercase()) && chars[i - 1].is_uppercase());
+                && (chars[i - 1].is_lowercase()
+                    || chars.get(i + 1).is_some_and(|n| n.is_lowercase())
+                        && chars[i - 1].is_uppercase());
             if boundary {
                 words.push(std::mem::take(&mut w));
             }
@@ -265,13 +299,23 @@ pub fn pretty_package_name(name: &str) -> String {
         }
         words.push(w);
     }
-    let out = words.into_iter().filter(|w| !w.is_empty()).collect::<Vec<_>>().join(" ");
-    if out.is_empty() { name.to_string() } else { out }
+    let out = words
+        .into_iter()
+        .filter(|w| !w.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ");
+    if out.is_empty() {
+        name.to_string()
+    } else {
+        out
+    }
 }
 
 /// The literal `<DisplayName>` from a package's AppxManifest.xml, unless it is a resource ref.
 pub fn manifest_display_name(install_location: &str) -> Option<String> {
-    let xml = std::fs::read_to_string(std::path::Path::new(install_location).join("AppxManifest.xml")).ok()?;
+    let xml =
+        std::fs::read_to_string(std::path::Path::new(install_location).join("AppxManifest.xml"))
+            .ok()?;
     let props = &xml[xml.find("<Properties")?..];
     let start = props.find("<DisplayName>")? + "<DisplayName>".len();
     let end = props[start..].find("</DisplayName>")? + start;
@@ -302,7 +346,14 @@ Visual Studio Code              Microsoft.VisualStudioCode     1.96.0        1.9
 Nötr Uygulama Adı Çok Uzun Bir… Vendor.Long                    1.0                          winget\n";
         let rows = parse_winget_table(out);
         assert_eq!(rows.len(), 3);
-        assert_eq!(rows[0], WingetRow { name: "7-Zip 24.08 (x64)".into(), id: "7zip.7zip".into(), version: "24.08".into() });
+        assert_eq!(
+            rows[0],
+            WingetRow {
+                name: "7-Zip 24.08 (x64)".into(),
+                id: "7zip.7zip".into(),
+                version: "24.08".into()
+            }
+        );
         assert_eq!(rows[1].id, "Microsoft.VisualStudioCode");
         assert_eq!(rows[2].name, "Nötr Uygulama Adı Çok Uzun Bir…");
     }
@@ -326,9 +377,18 @@ Nötr Uygulama Adı Çok Uzun Bir… Vendor.Long                    1.0         
 
     #[test]
     fn package_names_read_well() {
-        assert_eq!(pretty_package_name("SpotifyAB.SpotifyMusic"), "Spotify Music");
-        assert_eq!(pretty_package_name("Microsoft.WindowsCalculator"), "Windows Calculator");
-        assert_eq!(pretty_package_name("Microsoft.NET.Native.Runtime.2.2"), "NET Native Runtime 2.2");
+        assert_eq!(
+            pretty_package_name("SpotifyAB.SpotifyMusic"),
+            "Spotify Music"
+        );
+        assert_eq!(
+            pretty_package_name("Microsoft.WindowsCalculator"),
+            "Windows Calculator"
+        );
+        assert_eq!(
+            pretty_package_name("Microsoft.NET.Native.Runtime.2.2"),
+            "NET Native Runtime 2.2"
+        );
         assert_eq!(pretty_package_name("Clipchamp.Clipchamp"), "Clipchamp");
     }
 
@@ -336,11 +396,24 @@ Nötr Uygulama Adı Çok Uzun Bir… Vendor.Long                    1.0         
     fn scoop_reads_manifest() {
         let m = raze_testkit::FakeMachine::new();
         m.file("apps/ripgrep/current/manifest.json", 0);
-        std::fs::write(m.path("apps/ripgrep/current/manifest.json"), r#"{"version":"14.1.0"}"#).unwrap();
-        std::fs::write(m.path("apps/ripgrep/current/install.json"), r#"{"bucket":"main"}"#).unwrap();
+        std::fs::write(
+            m.path("apps/ripgrep/current/manifest.json"),
+            r#"{"version":"14.1.0"}"#,
+        )
+        .unwrap();
+        std::fs::write(
+            m.path("apps/ripgrep/current/install.json"),
+            r#"{"bucket":"main"}"#,
+        )
+        .unwrap();
         let apps = scoop_from(&m.path("apps"));
         assert_eq!(apps.len(), 1);
         assert_eq!(apps[0].version.as_deref(), Some("14.1.0"));
-        assert_eq!(apps[0].source, Source::Scoop { bucket: "main".into() });
+        assert_eq!(
+            apps[0].source,
+            Source::Scoop {
+                bucket: "main".into()
+            }
+        );
     }
 }

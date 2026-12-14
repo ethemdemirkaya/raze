@@ -12,7 +12,8 @@ pub struct Task {
 
 /// All tasks visible to the current user. Microsoft's own tasks are excluded.
 pub fn list() -> Vec<Task> {
-    let Ok((true, out)) = sys::run_capture("schtasks.exe", &["/query", "/fo", "csv", "/v", "/nh"]) else {
+    let Ok((true, out)) = sys::run_capture("schtasks.exe", &["/query", "/fo", "csv", "/v", "/nh"])
+    else {
         return Vec::new();
     };
     parse_csv(&out)
@@ -109,10 +110,14 @@ mod tests {
     #[test]
     fn parses_positional_csv_and_skips_microsoft() {
         let out = concat!(
-            r#""PC","\Acme\Updater","N/A","Ready","Interactive","N/A","0","me","""C:\Program Files\Acme\up.exe"" /check","x""#, "\n",
-            r#""PC","\Acme\Updater","N/A","Ready","Interactive","N/A","0","me","dup","x""#, "\n",
-            r#""PC","\Microsoft\Windows\Defrag\ScheduledDefrag","N/A","Ready","x","N/A","0","me","defrag.exe","x""#, "\n",
-            r#""PC","\Off","N/A","Disabled","x","N/A","0","me","off.exe","x""#, "\n",
+            r#""PC","\Acme\Updater","N/A","Ready","Interactive","N/A","0","me","""C:\Program Files\Acme\up.exe"" /check","x""#,
+            "\n",
+            r#""PC","\Acme\Updater","N/A","Ready","Interactive","N/A","0","me","dup","x""#,
+            "\n",
+            r#""PC","\Microsoft\Windows\Defrag\ScheduledDefrag","N/A","Ready","x","N/A","0","me","defrag.exe","x""#,
+            "\n",
+            r#""PC","\Off","N/A","Disabled","x","N/A","0","me","off.exe","x""#,
+            "\n",
         );
         let t = parse_csv(out);
         assert_eq!(t.len(), 2);

@@ -110,8 +110,22 @@ const PROTECTED_KEYS: &[&str] = &[
 
 /// Services that belong to Windows. A leftover scan must never offer them.
 const PROTECTED_SERVICE_PREFIXES: &[&str] = &[
-    "wuauserv", "windefend", "mpssvc", "bits", "cryptsvc", "trustedinstaller", "eventlog",
-    "rpcss", "lsm", "schedule", "winmgmt", "dhcp", "dnscache", "netlogon", "sense", "wscsvc",
+    "wuauserv",
+    "windefend",
+    "mpssvc",
+    "bits",
+    "cryptsvc",
+    "trustedinstaller",
+    "eventlog",
+    "rpcss",
+    "lsm",
+    "schedule",
+    "winmgmt",
+    "dhcp",
+    "dnscache",
+    "netlogon",
+    "sense",
+    "wscsvc",
 ];
 
 fn normalise_path(p: &str) -> String {
@@ -124,11 +138,9 @@ fn normalise_path(p: &str) -> String {
 
 fn normalise_key(k: &str) -> String {
     let s = normalise_path(k);
-    let s = s
-        .replacen("hkey_local_machine", "hklm", 1)
+    s.replacen("hkey_local_machine", "hklm", 1)
         .replacen("hkey_current_user", "hkcu", 1)
-        .replacen("hkey_users", "hku", 1);
-    s
+        .replacen("hkey_users", "hku", 1)
 }
 
 /// True if Raze must refuse to remove this item no matter what.
@@ -144,7 +156,9 @@ pub fn is_protected(kind: TraceKind, path: &str) -> bool {
             if kind == TraceKind::Folder && parts.len() == 3 && parts[1] == "users" {
                 return true;
             }
-            PROTECTED_DIR_SUFFIXES.iter().any(|suffix| p.ends_with(suffix))
+            PROTECTED_DIR_SUFFIXES
+                .iter()
+                .any(|suffix| p.ends_with(suffix))
                 || (kind == TraceKind::File && p.contains(r"\windows\system32\"))
         }
         TraceKind::RegistryKey => {
@@ -182,16 +196,28 @@ mod tests {
         assert!(is_protected(TraceKind::Folder, r"C:\Program Files"));
         assert!(is_protected(TraceKind::Folder, r"C:\Program Files\"));
         assert!(is_protected(TraceKind::Folder, r"C:\Users\ethem"));
-        assert!(is_protected(TraceKind::Folder, r"C:\Users\ethem\AppData\Roaming"));
+        assert!(is_protected(
+            TraceKind::Folder,
+            r"C:\Users\ethem\AppData\Roaming"
+        ));
         assert!(is_protected(TraceKind::Folder, r"C:\"));
         assert!(!is_protected(TraceKind::Folder, r"C:\Program Files\Foo"));
-        assert!(!is_protected(TraceKind::Folder, r"C:\Users\ethem\AppData\Roaming\Foo"));
+        assert!(!is_protected(
+            TraceKind::Folder,
+            r"C:\Users\ethem\AppData\Roaming\Foo"
+        ));
     }
 
     #[test]
     fn protects_registry_roots() {
-        assert!(is_protected(TraceKind::RegistryKey, r"HKEY_LOCAL_MACHINE\SOFTWARE"));
-        assert!(is_protected(TraceKind::RegistryKey, r"HKCU\Software\Microsoft"));
+        assert!(is_protected(
+            TraceKind::RegistryKey,
+            r"HKEY_LOCAL_MACHINE\SOFTWARE"
+        ));
+        assert!(is_protected(
+            TraceKind::RegistryKey,
+            r"HKCU\Software\Microsoft"
+        ));
         assert!(is_protected(
             TraceKind::RegistryKey,
             r"HKU\S-1-5-21-1\Software\Microsoft\Windows\CurrentVersion\Run"
@@ -201,7 +227,10 @@ mod tests {
 
     #[test]
     fn protects_windows_tasks_and_services() {
-        assert!(is_protected(TraceKind::ScheduledTask, r"\Microsoft\Windows\Defrag\ScheduledDefrag"));
+        assert!(is_protected(
+            TraceKind::ScheduledTask,
+            r"\Microsoft\Windows\Defrag\ScheduledDefrag"
+        ));
         assert!(!is_protected(TraceKind::ScheduledTask, r"\FooUpdater"));
         assert!(is_protected(TraceKind::Service, "WinDefend"));
         assert!(!is_protected(TraceKind::Service, "FooUpdateSvc"));

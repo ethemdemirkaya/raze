@@ -31,7 +31,12 @@ enum Tab {
 
 enum View {
     List,
-    Leftovers { app: InstalledApp, items: Vec<Leftover>, state: ListState, depth: Depth },
+    Leftovers {
+        app: Box<InstalledApp>,
+        items: Vec<Leftover>,
+        state: ListState,
+        depth: Depth,
+    },
 }
 
 struct App {
@@ -50,7 +55,15 @@ impl App {
         let q = self.filter.to_lowercase();
         self.apps
             .iter()
-            .filter(|a| q.is_empty() || a.name.to_lowercase().contains(&q) || a.publisher.as_deref().unwrap_or("").to_lowercase().contains(&q))
+            .filter(|a| {
+                q.is_empty()
+                    || a.name.to_lowercase().contains(&q)
+                    || a.publisher
+                        .as_deref()
+                        .unwrap_or("")
+                        .to_lowercase()
+                        .contains(&q)
+            })
             .collect()
     }
 }
@@ -82,7 +95,9 @@ fn event_loop(terminal: &mut DefaultTerminal, app: &mut App) -> Result<()> {
         if !event::poll(Duration::from_millis(250))? {
             continue;
         }
-        let Event::Key(key) = event::read()? else { continue };
+        let Event::Key(key) = event::read()? else {
+            continue;
+        };
         if key.kind != KeyEventKind::Press {
             continue;
         }
@@ -118,7 +133,11 @@ fn event_loop(terminal: &mut DefaultTerminal, app: &mut App) -> Result<()> {
                             app.status = match startup::set_enabled(&a.entry, on) {
                                 Ok(()) => {
                                     a.entry.enabled = on;
-                                    format!("{} {}", if on { "Enabled" } else { "Disabled" }, a.entry.name)
+                                    format!(
+                                        "{} {}",
+                                        if on { "Enabled" } else { "Disabled" },
+                                        a.entry.name
+                                    )
                                 }
                                 Err(e) => format!("Could not change {}: {e}", a.entry.name),
                             };
@@ -148,49 +167,65 @@ fn move_sel(s: &mut ListState, len: usize, delta: i32) {
 /// Returns true to quit.
 fn apps_key(app: &mut App, code: KeyCode, terminal: &mut DefaultTerminal) -> Result<bool> {
     match &mut app.view {
-        View::List => match code {
-            KeyCode::Esc if app.filter.is_empty() => return Ok(true),
-            KeyCode::Esc => app.filter.clear(),
-            KeyCode::Backspace => {
-                app.filter.pop();
-                app.state.select(Some(0));
+        View::List => {
+            match code {
+                KeyCode::Esc if app.filter.is_empty() => return Ok(true),
+                KeyCode::Esc => app.filter.clear(),
+                KeyCode::Backspace => {
+                    app.filter.pop();
+                    app.state.select(Some(0));
+                }
+                KeyCode::Down => {
+                    let n = app.filtered().len();
+                    move_sel(&mut app.state, n, 1)
+                }
+                KeyCode::Up => {
+                    let n = app.filtered().len();
+                    move_sel(&mut app.state, n, -1)
+                }
+                KeyCode::PageDown => {
+                    let n = app.filtered().len();
+                    move_sel(&mut app.state, n, 15)
+                }
+                KeyCode::PageUp => {
+                    let n = app.filtered().len();
+                    move_sel(&mut app.state, n, -15)
+                }
+                KeyCode::Enter => {
+                    let Some(target) = app
+                        .state
+                        .selected()
+                        .and_then(|i| app.filtered().get(i).map(|a| (*a).clone()))
+                    else {
+                        return Ok(false);
+                    };
+                    app.status = format!("Scanning leftovers of {}...", target.name);
+                    terminal.draw(|f| draw(f, app))?;
+                    let depth = Depth::Moderate;
+                    let items = leftovers::scan(&target, &app.apps, depth, false);
+                    let mut st = ListState::default();
+                    st.select(Some(0));
+                    app.status = format!("{} item(s). Space toggle · d depth · u run uninstaller · r remove · Esc back", items.len());
+                    app.view = View::Leftovers {
+                        app: Box::new(target),
+                        items,
+                        state: st,
+                        depth,
+                    };
+                }
+                KeyCode::Char(c) => {
+                    app.filter.push(c);
+                    app.state.select(Some(0));
+                }
+                _ => {}
             }
-            KeyCode::Down => {
-                let n = app.filtered().len();
-                move_sel(&mut app.state, n, 1)
-            }
-            KeyCode::Up => {
-                let n = app.filtered().len();
-                move_sel(&mut app.state, n, -1)
-            }
-            KeyCode::PageDown => {
-                let n = app.filtered().len();
-                move_sel(&mut app.state, n, 15)
-            }
-            KeyCode::PageUp => {
-                let n = app.filtered().len();
-                move_sel(&mut app.state, n, -15)
-            }
-            KeyCode::Enter => {
-                let Some(target) = app.state.selected().and_then(|i| app.filtered().get(i).map(|a| (*a).clone())) else {
-                    return Ok(false);
-                };
-                app.status = format!("Scanning leftovers of {}...", target.name);
-                terminal.draw(|f| draw(f, app))?;
-                let depth = Depth::Moderate;
-                let items = leftovers::scan(&target, &app.apps, depth, false);
-                let mut st = ListState::default();
-                st.select(Some(0));
-                app.status = format!("{} item(s). Space toggle · d depth · u run uninstaller · r remove · Esc back", items.len());
-                app.view = View::Leftovers { app: target, items, state: st, depth };
-            }
-            KeyCode::Char(c) => {
-                app.filter.push(c);
-                app.state.select(Some(0));
-            }
-            _ => {}
-        },
-        View::Leftovers { app: target, items, state, depth } => match code {
+        }
+        View::Leftovers {
+            app: target,
+            items,
+            state,
+            depth,
+        } => match code {
             KeyCode::Esc => app.view = View::List,
             KeyCode::Char('q') => return Ok(true),
             KeyCode::Down => move_sel(state, items.len(), 1),
@@ -212,17 +247,28 @@ fn apps_key(app: &mut App, code: KeyCode, terminal: &mut DefaultTerminal) -> Res
             }
             KeyCode::Char('u') => {
                 ratatui::restore();
-                let res = uninstall::run(target, uninstall::Mode::Interactive, Duration::from_secs(120));
+                let res = uninstall::run(
+                    target,
+                    uninstall::Mode::Interactive,
+                    Duration::from_secs(120),
+                );
                 *terminal = ratatui::init();
                 app.status = match res {
-                    Ok(o) => format!("Uninstaller exited ({}). Rescanning…", o.exit_code.map(|c| c.to_string()).unwrap_or("?".into())),
+                    Ok(o) => format!(
+                        "Uninstaller exited ({}). Rescanning…",
+                        o.exit_code.map(|c| c.to_string()).unwrap_or("?".into())
+                    ),
                     Err(e) => format!("Uninstaller: {e}"),
                 };
                 *items = leftovers::scan(target, &app.apps, *depth, false);
             }
             KeyCode::Char('r') => {
                 let journal = ops::open_journal()?;
-                let opts = ops::RemoveOptions { disposal: Disposal::Backup, dry_run: false, restore_point: sys::is_elevated() };
+                let opts = ops::RemoveOptions {
+                    disposal: Disposal::Backup,
+                    dry_run: false,
+                    restore_point: sys::is_elevated(),
+                };
                 let r = ops::remove_leftovers(&journal, "uninstall", target, items, *depth, &opts)?;
                 app.status = format!(
                     "Removed {} item(s), {} failed. Undo: raze undo {}",
@@ -238,7 +284,12 @@ fn apps_key(app: &mut App, code: KeyCode, terminal: &mut DefaultTerminal) -> Res
 }
 
 fn draw(f: &mut Frame, app: &mut App) {
-    let [top, body, foot] = Layout::vertical([Constraint::Length(2), Constraint::Min(0), Constraint::Length(1)]).areas(f.area());
+    let [top, body, foot] = Layout::vertical([
+        Constraint::Length(2),
+        Constraint::Min(0),
+        Constraint::Length(1),
+    ])
+    .areas(f.area());
     let titles = ["Apps", "Startup", "Stats"];
     let idx = match app.tab {
         Tab::Apps => 0,
@@ -248,7 +299,11 @@ fn draw(f: &mut Frame, app: &mut App) {
     let tabs = Tabs::new(titles)
         .select(idx)
         .highlight_style(Style::default().fg(ACCENT).add_modifier(Modifier::BOLD))
-        .block(Block::default().borders(Borders::BOTTOM).title(Span::styled(" raze ", Style::default().fg(ACCENT).bold())));
+        .block(
+            Block::default()
+                .borders(Borders::BOTTOM)
+                .title(Span::styled(" raze ", Style::default().fg(ACCENT).bold())),
+        );
     f.render_widget(tabs, top);
     f.render_widget(Paragraph::new(app.status.clone()).dim(), foot);
 
@@ -262,13 +317,20 @@ fn draw(f: &mut Frame, app: &mut App) {
                     ListItem::new(Line::from(vec![
                         Span::raw(if a.entry.enabled { "● " } else { "○ " }),
                         Span::raw(format!("{:<40}", truncate(&a.entry.name, 40))),
-                        Span::styled(format!("{:>6} ms  ", a.impact.est_ms), Style::default().fg(ACCENT)),
+                        Span::styled(
+                            format!("{:>6} ms  ", a.impact.est_ms),
+                            Style::default().fg(ACCENT),
+                        ),
                         Span::raw(truncate(&a.entry.command, 80)).dim(),
                     ]))
                 })
                 .collect();
             let list = List::new(items)
-                .block(Block::default().title(" Startup · Space toggles ").borders(Borders::NONE))
+                .block(
+                    Block::default()
+                        .title(" Startup · Space toggles ")
+                        .borders(Borders::NONE),
+                )
                 .highlight_style(Style::default().add_modifier(Modifier::REVERSED));
             f.render_stateful_widget(list, body, &mut app.startup_state);
         }
@@ -276,12 +338,22 @@ fn draw(f: &mut Frame, app: &mut App) {
             let text = match ops::open_journal().and_then(|j| j.space_stats()) {
                 Ok(s) => {
                     let mut lines = vec![
-                        Line::from(Span::styled(human_bytes(s.lifetime_bytes), Style::default().fg(ACCENT).bold())),
-                        Line::from(format!("reclaimed over {} operation(s), {} item(s) removed", s.operations, s.items_removed)),
+                        Line::from(Span::styled(
+                            human_bytes(s.lifetime_bytes),
+                            Style::default().fg(ACCENT).bold(),
+                        )),
+                        Line::from(format!(
+                            "reclaimed over {} operation(s), {} item(s) removed",
+                            s.operations, s.items_removed
+                        )),
                         Line::from(""),
                     ];
                     for (name, b) in s.by_app.iter().take(15) {
-                        lines.push(Line::from(format!("{:<40} {:>10}", truncate(name, 40), human_bytes(*b))));
+                        lines.push(Line::from(format!(
+                            "{:<40} {:>10}",
+                            truncate(name, 40),
+                            human_bytes(*b)
+                        )));
                     }
                     lines
                 }
@@ -295,18 +367,38 @@ fn draw(f: &mut Frame, app: &mut App) {
 fn draw_apps(f: &mut Frame, app: &mut App, area: ratatui::layout::Rect) {
     match &mut app.view {
         View::List => {
-            let [search, list_area] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
+            let [search, list_area] =
+                Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
             let shown = {
                 let q = app.filter.to_lowercase();
                 app.apps
                     .iter()
-                    .filter(|a| q.is_empty() || a.name.to_lowercase().contains(&q) || a.publisher.as_deref().unwrap_or("").to_lowercase().contains(&q))
+                    .filter(|a| {
+                        q.is_empty()
+                            || a.name.to_lowercase().contains(&q)
+                            || a.publisher
+                                .as_deref()
+                                .unwrap_or("")
+                                .to_lowercase()
+                                .contains(&q)
+                    })
                     .map(|a| {
                         ListItem::new(Line::from(vec![
                             Span::raw(format!("{:<46}", truncate(&a.name, 46))),
-                            Span::raw(format!("{:<16}", truncate(a.version.as_deref().unwrap_or(""), 15))).dim(),
-                            Span::raw(format!("{:<26}", truncate(a.publisher.as_deref().unwrap_or(""), 25))),
-                            Span::raw(format!("{:>10}", a.size_bytes.map(human_bytes).unwrap_or_default())).dim(),
+                            Span::raw(format!(
+                                "{:<16}",
+                                truncate(a.version.as_deref().unwrap_or(""), 15)
+                            ))
+                            .dim(),
+                            Span::raw(format!(
+                                "{:<26}",
+                                truncate(a.publisher.as_deref().unwrap_or(""), 25)
+                            )),
+                            Span::raw(format!(
+                                "{:>10}",
+                                a.size_bytes.map(human_bytes).unwrap_or_default()
+                            ))
+                            .dim(),
                             Span::raw(format!("  {}", a.source.label())).dim(),
                         ]))
                     })
@@ -314,7 +406,11 @@ fn draw_apps(f: &mut Frame, app: &mut App, area: ratatui::layout::Rect) {
             };
             let n = shown.len();
             f.render_widget(
-                Paragraph::new(Line::from(vec![Span::styled("search ", Style::default().fg(ACCENT)), Span::raw(app.filter.clone()), Span::raw("▏")])),
+                Paragraph::new(Line::from(vec![
+                    Span::styled("search ", Style::default().fg(ACCENT)),
+                    Span::raw(app.filter.clone()),
+                    Span::raw("▏"),
+                ])),
                 search,
             );
             let list = List::new(shown)
@@ -322,17 +418,37 @@ fn draw_apps(f: &mut Frame, app: &mut App, area: ratatui::layout::Rect) {
                 .highlight_style(Style::default().add_modifier(Modifier::REVERSED));
             f.render_stateful_widget(list, list_area, &mut app.state);
         }
-        View::Leftovers { app: target, items, state, depth } => {
-            let sel: u64 = items.iter().filter(|l| l.selected).map(|l| l.size_bytes).sum();
+        View::Leftovers {
+            app: target,
+            items,
+            state,
+            depth,
+        } => {
+            let sel: u64 = items
+                .iter()
+                .filter(|l| l.selected)
+                .map(|l| l.size_bytes)
+                .sum();
             let rows: Vec<ListItem> = items
                 .iter()
                 .map(|l| {
-                    let conf_style = if l.confidence >= 85 { Style::default().fg(ACCENT) } else { Style::default().dim() };
+                    let conf_style = if l.confidence >= 85 {
+                        Style::default().fg(ACCENT)
+                    } else {
+                        Style::default().dim()
+                    };
                     ListItem::new(Line::from(vec![
                         Span::raw(if l.selected { "[x] " } else { "[ ] " }),
                         Span::styled(format!("{:>3}% ", l.confidence), conf_style),
                         Span::raw(format!("{:<14}", format!("{:?}", l.kind))).dim(),
-                        Span::raw(format!("{:>9}  ", if l.size_bytes > 0 { human_bytes(l.size_bytes) } else { String::new() })),
+                        Span::raw(format!(
+                            "{:>9}  ",
+                            if l.size_bytes > 0 {
+                                human_bytes(l.size_bytes)
+                            } else {
+                                String::new()
+                            }
+                        )),
                         Span::raw(match &l.value {
                             Some(v) => format!("{} → {v}", l.path),
                             None => l.path.clone(),
@@ -340,13 +456,32 @@ fn draw_apps(f: &mut Frame, app: &mut App, area: ratatui::layout::Rect) {
                     ]))
                 })
                 .collect();
-            let [list_area, why] = Layout::vertical([Constraint::Min(0), Constraint::Length(3)]).areas(area);
+            let [list_area, why] =
+                Layout::vertical([Constraint::Min(0), Constraint::Length(3)]).areas(area);
             let list = List::new(rows)
-                .block(Block::default().title(format!(" {} · {:?} · {} selected ", target.name, depth, human_bytes(sel))).borders(Borders::TOP))
+                .block(
+                    Block::default()
+                        .title(format!(
+                            " {} · {:?} · {} selected ",
+                            target.name,
+                            depth,
+                            human_bytes(sel)
+                        ))
+                        .borders(Borders::TOP),
+                )
                 .highlight_style(Style::default().add_modifier(Modifier::REVERSED));
             f.render_stateful_widget(list, list_area, state);
-            let reasons = state.selected().and_then(|i| items.get(i)).map(|l| l.reasons.join(" · ")).unwrap_or_default();
-            f.render_widget(Paragraph::new(reasons).block(Block::default().borders(Borders::TOP).title(" why ")).dim(), why);
+            let reasons = state
+                .selected()
+                .and_then(|i| items.get(i))
+                .map(|l| l.reasons.join(" · "))
+                .unwrap_or_default();
+            f.render_widget(
+                Paragraph::new(reasons)
+                    .block(Block::default().borders(Borders::TOP).title(" why "))
+                    .dim(),
+                why,
+            );
         }
     }
 }

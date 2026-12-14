@@ -223,15 +223,36 @@ fn main() {
 fn run(cli: Cli) -> Result<()> {
     let json = cli.json;
     match cli.cmd.unwrap_or(Cmd::Tui) {
-        Cmd::List { search, sort, all, no_packages } => cmd_list(json, search, sort, all, no_packages),
-        Cmd::Scan { app, depth, report, all_users } => {
+        Cmd::List {
+            search,
+            sort,
+            all,
+            no_packages,
+        } => cmd_list(json, search, sort, all, no_packages),
+        Cmd::Scan {
+            app,
+            depth,
+            report,
+            all_users,
+        } => {
             let apps = inventory();
             let target = ops::find_app(&apps, &app).map_err(anyhow::Error::msg)?;
             let items = leftovers::scan(target, &apps, depth, all_users);
             let r = ops::leftover_report("scan", target, &items, depth, true, None);
             output_report(&r, json, report.as_deref())
         }
-        Cmd::Remove { apps: queries, depth, quiet, yes, dry_run, skip_uninstaller, no_backup, shred, report, all_users } => {
+        Cmd::Remove {
+            apps: queries,
+            depth,
+            quiet,
+            yes,
+            dry_run,
+            skip_uninstaller,
+            no_backup,
+            shred,
+            report,
+            all_users,
+        } => {
             let apps = inventory();
             let batch = queries.len() > 1;
             let disposal = match (shred, no_backup) {
@@ -244,15 +265,51 @@ fn run(cli: Cli) -> Result<()> {
                 .map(|q| ops::find_app(&apps, q).map_err(anyhow::Error::msg))
                 .collect::<Result<_>>()?;
             for target in targets {
-                let mode = if quiet || batch { uninstall::Mode::Quiet } else { uninstall::Mode::Interactive };
-                remove_flow(target, &apps, depth, mode, yes || batch, dry_run, skip_uninstaller, disposal, report.as_deref(), all_users, json)?;
+                let mode = if quiet || batch {
+                    uninstall::Mode::Quiet
+                } else {
+                    uninstall::Mode::Interactive
+                };
+                remove_flow(
+                    target,
+                    &apps,
+                    depth,
+                    mode,
+                    yes || batch,
+                    dry_run,
+                    skip_uninstaller,
+                    disposal,
+                    report.as_deref(),
+                    all_users,
+                    json,
+                )?;
             }
             Ok(())
         }
-        Cmd::Force { name, folder, publisher, depth, yes, dry_run, report } => {
+        Cmd::Force {
+            name,
+            folder,
+            publisher,
+            depth,
+            yes,
+            dry_run,
+            report,
+        } => {
             let apps = inventory();
             let target = leftovers::synthetic_app(&name, folder.as_deref(), publisher.as_deref());
-            remove_flow(&target, &apps, depth, uninstall::Mode::Quiet, yes, dry_run, true, Disposal::Backup, report.as_deref(), false, json)
+            remove_flow(
+                &target,
+                &apps,
+                depth,
+                uninstall::Mode::Quiet,
+                yes,
+                dry_run,
+                true,
+                Disposal::Backup,
+                report.as_deref(),
+                false,
+                json,
+            )
         }
         Cmd::Hunt { path } => {
             let apps = inventory();
@@ -263,18 +320,36 @@ fn run(cli: Cli) -> Result<()> {
                     println!("{} {}", a.name, a.version.as_deref().unwrap_or(""));
                     println!("  id         {}", a.id);
                     println!("  publisher  {}", a.publisher.as_deref().unwrap_or("-"));
-                    println!("  folder     {}", a.install_location.as_deref().unwrap_or("-"));
+                    println!(
+                        "  folder     {}",
+                        a.install_location.as_deref().unwrap_or("-")
+                    );
                     println!("\nRemove it with: raze remove \"{}\"", a.id);
                     Ok(())
                 }
-                None => bail!("no installed app owns {}. Try `raze force --name <name> --folder <folder>`.", resolved.display()),
+                None => bail!(
+                    "no installed app owns {}. Try `raze force --name <name> --folder <folder>`.",
+                    resolved.display()
+                ),
             }
         }
-        Cmd::Clean { targets, privacy, list, dry_run, yes, report } => cmd_clean(json, targets, privacy, list, dry_run, yes, report),
+        Cmd::Clean {
+            targets,
+            privacy,
+            list,
+            dry_run,
+            yes,
+            report,
+        } => cmd_clean(json, targets, privacy, list, dry_run, yes, report),
         Cmd::Startup { action } => cmd_startup(json, action.unwrap_or(StartupCmd::List)),
         Cmd::Trace { label, command } => cmd_trace(json, label, command),
         Cmd::Journal { trace, limit } => cmd_journal(json, trace, limit),
-        Cmd::Rollback { trace, to, dry_run, yes } => {
+        Cmd::Rollback {
+            trace,
+            to,
+            dry_run,
+            yes,
+        } => {
             let journal = ops::open_journal()?;
             let items = ops::rollback_items(&journal, trace, to)?;
             if items.is_empty() {
@@ -286,7 +361,18 @@ fn run(cli: Cli) -> Result<()> {
             if dry_run || !(yes || confirm(&format!("Remove {} item(s)?", items.len()))?) {
                 return Ok(());
             }
-            let r = ops::remove_leftovers(&journal, "rollback", &fake, &items, Depth::Advanced, &ops::RemoveOptions { disposal: Disposal::Backup, dry_run: false, restore_point: sys::is_elevated() })?;
+            let r = ops::remove_leftovers(
+                &journal,
+                "rollback",
+                &fake,
+                &items,
+                Depth::Advanced,
+                &ops::RemoveOptions {
+                    disposal: Disposal::Backup,
+                    dry_run: false,
+                    restore_point: sys::is_elevated(),
+                },
+            )?;
             summarise_removal(&r.report, r.operation_id);
             Ok(())
         }
@@ -313,7 +399,12 @@ fn run(cli: Cli) -> Result<()> {
                 println!("No backups.");
             }
             for (id, label, n, size, undone) in b {
-                println!("{id:>6}  {:<40} {n:>5} items  {:>10}{}", truncate(&label, 40), human_bytes(size), if undone { "  (undone)" } else { "" });
+                println!(
+                    "{id:>6}  {:<40} {n:>5} items  {:>10}{}",
+                    truncate(&label, 40),
+                    human_bytes(size),
+                    if undone { "  (undone)" } else { "" }
+                );
             }
             Ok(())
         }
@@ -324,7 +415,10 @@ fn run(cli: Cli) -> Result<()> {
                 return Ok(());
             }
             for p in &paths {
-                for kind in [raze_core::leftover::TraceKind::Folder, raze_core::leftover::TraceKind::File] {
+                for kind in [
+                    raze_core::leftover::TraceKind::Folder,
+                    raze_core::leftover::TraceKind::File,
+                ] {
                     if raze_core::leftover::is_protected(kind, &p.to_string_lossy()) {
                         bail!("refusing to shred protected location {}", p.display());
                     }
@@ -345,12 +439,21 @@ fn run(cli: Cli) -> Result<()> {
             }
             let total: u64 = groups.iter().map(|g| g.reclaimable()).sum();
             for g in &groups {
-                println!("{}  x{}  {}", human_bytes(g.size), g.duplicates.len() + 1, g.keep.display());
+                println!(
+                    "{}  x{}  {}",
+                    human_bytes(g.size),
+                    g.duplicates.len() + 1,
+                    g.keep.display()
+                );
                 for d in &g.duplicates {
                     println!("    dup  {}", d.display());
                 }
             }
-            println!("\n{} group(s), {} reclaimable by keeping one copy each.", groups.len(), human_bytes(total));
+            println!(
+                "\n{} group(s), {} reclaimable by keeping one copy each.",
+                groups.len(),
+                human_bytes(total)
+            );
             Ok(())
         }
         Cmd::WipeFree { volume, yes } => {
@@ -367,7 +470,12 @@ fn run(cli: Cli) -> Result<()> {
             if json {
                 return print_json(&s);
             }
-            println!("Reclaimed {} over {} operation(s), {} item(s) removed.", human_bytes(s.lifetime_bytes), s.operations, s.items_removed);
+            println!(
+                "Reclaimed {} over {} operation(s), {} item(s) removed.",
+                human_bytes(s.lifetime_bytes),
+                s.operations,
+                s.items_removed
+            );
             let max = s.by_month.iter().map(|m| m.1).max().unwrap_or(1).max(1);
             for (month, b) in &s.by_month {
                 let bar = "#".repeat(((b * 40) / max) as usize);
@@ -384,7 +492,9 @@ fn run(cli: Cli) -> Result<()> {
         Cmd::Tui => tui::run(),
         Cmd::Report { operation, out } => {
             let j = ops::open_journal()?;
-            let raw = j.operation_report(operation)?.with_context(|| format!("operation {operation} has no report"))?;
+            let raw = j
+                .operation_report(operation)?
+                .with_context(|| format!("operation {operation} has no report"))?;
             let r: Report = serde_json::from_str(&raw)?;
             output_report(&r, json, out.as_deref())
         }
@@ -415,24 +525,48 @@ pub(crate) fn confirm(q: &str) -> Result<bool> {
     std::io::stdout().flush()?;
     let mut line = String::new();
     std::io::stdin().lock().read_line(&mut line)?;
-    Ok(matches!(line.trim().to_lowercase().as_str(), "y" | "yes" | "e" | "evet"))
+    Ok(matches!(
+        line.trim().to_lowercase().as_str(),
+        "y" | "yes" | "e" | "evet"
+    ))
 }
 
-fn cmd_list(json: bool, search: Option<String>, sort: SortBy, all: bool, no_packages: bool) -> Result<()> {
-    let mut apps = apps::list(ListOptions { include_system: all, include_packages: !no_packages });
+fn cmd_list(
+    json: bool,
+    search: Option<String>,
+    sort: SortBy,
+    all: bool,
+    no_packages: bool,
+) -> Result<()> {
+    let mut apps = apps::list(ListOptions {
+        include_system: all,
+        include_packages: !no_packages,
+    });
     if let Some(q) = search.map(|s| s.to_lowercase()) {
-        apps.retain(|a| a.name.to_lowercase().contains(&q) || a.publisher.as_deref().unwrap_or("").to_lowercase().contains(&q));
+        apps.retain(|a| {
+            a.name.to_lowercase().contains(&q)
+                || a.publisher
+                    .as_deref()
+                    .unwrap_or("")
+                    .to_lowercase()
+                    .contains(&q)
+        });
     }
     match sort {
         SortBy::Name => {}
-        SortBy::Size => apps.sort_by(|a, b| b.size_bytes.cmp(&a.size_bytes)),
+        SortBy::Size => apps.sort_by_key(|b| std::cmp::Reverse(b.size_bytes)),
         SortBy::Date => apps.sort_by(|a, b| b.install_date.cmp(&a.install_date)),
-        SortBy::Publisher => apps.sort_by(|a, b| a.publisher.cmp(&b.publisher).then(a.name.cmp(&b.name))),
+        SortBy::Publisher => {
+            apps.sort_by(|a, b| a.publisher.cmp(&b.publisher).then(a.name.cmp(&b.name)))
+        }
     }
     if json {
         return print_json(&apps);
     }
-    println!("{:<44} {:<16} {:<24} {:>10} {:<10} {:<5} {}", "NAME", "VERSION", "PUBLISHER", "SIZE", "INSTALLED", "ARCH", "SOURCE");
+    println!(
+        "{:<44} {:<16} {:<24} {:>10} {:<10} {:<5} SOURCE",
+        "NAME", "VERSION", "PUBLISHER", "SIZE", "INSTALLED", "ARCH"
+    );
     for a in &apps {
         let src = match &a.managed_by {
             Some(m) => format!("{}+{}", a.source.label(), m.label()),
@@ -460,7 +594,17 @@ pub(crate) fn print_leftovers(items: &[Leftover]) {
             Some(v) => format!("{} -> {v}", l.path),
             None => l.path.clone(),
         };
-        println!("{mark} {:>3}%  {:<14} {:>9}  {}", l.confidence, format!("{:?}", l.kind), if l.size_bytes > 0 { human_bytes(l.size_bytes) } else { String::new() }, path);
+        println!(
+            "{mark} {:>3}%  {:<14} {:>9}  {}",
+            l.confidence,
+            format!("{:?}", l.kind),
+            if l.size_bytes > 0 {
+                human_bytes(l.size_bytes)
+            } else {
+                String::new()
+            },
+            path
+        );
         if let Some(r) = l.reasons.first() {
             println!("              {r}");
         }
@@ -469,8 +613,11 @@ pub(crate) fn print_leftovers(items: &[Leftover]) {
 
 fn output_report(r: &Report, json: bool, out: Option<&Path>) -> Result<()> {
     if let Some(p) = out {
-        let is_html = p.extension().is_some_and(|e| e.eq_ignore_ascii_case("html") || e.eq_ignore_ascii_case("htm"));
-        std::fs::write(p, if is_html { r.to_html() } else { r.to_json() }).with_context(|| format!("writing {}", p.display()))?;
+        let is_html = p
+            .extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case("html") || e.eq_ignore_ascii_case("htm"));
+        std::fs::write(p, if is_html { r.to_html() } else { r.to_json() })
+            .with_context(|| format!("writing {}", p.display()))?;
         eprintln!("report written to {}", p.display());
     }
     if json {
@@ -490,7 +637,12 @@ fn output_report(r: &Report, json: bool, out: Option<&Path>) -> Result<()> {
             })
             .collect();
         print_leftovers(&items);
-        println!("\n{} found, {} preselected, {} reclaimable.", r.totals.items, r.totals.to_remove, human_bytes(r.totals.bytes_to_remove));
+        println!(
+            "\n{} found, {} preselected, {} reclaimable.",
+            r.totals.items,
+            r.totals.to_remove,
+            human_bytes(r.totals.bytes_to_remove)
+        );
     }
     Ok(())
 }
@@ -499,11 +651,29 @@ fn summarise_removal(r: &Report, op: i64) {
     println!(
         "\nRemoved {} item(s), {} reclaimed{}. Operation #{op}{}.",
         r.totals.removed,
-        human_bytes(r.items.iter().filter(|i| i.outcome.as_deref() == Some("removed")).map(|i| i.size_bytes).sum()),
-        if r.totals.failed > 0 { format!(", {} failed", r.totals.failed) } else { String::new() },
-        if r.dry_run { " (dry run)" } else { "; undo with `raze undo` + this number" }
+        human_bytes(
+            r.items
+                .iter()
+                .filter(|i| i.outcome.as_deref() == Some("removed"))
+                .map(|i| i.size_bytes)
+                .sum()
+        ),
+        if r.totals.failed > 0 {
+            format!(", {} failed", r.totals.failed)
+        } else {
+            String::new()
+        },
+        if r.dry_run {
+            " (dry run)"
+        } else {
+            "; undo with `raze undo` + this number"
+        }
     );
-    for i in r.items.iter().filter(|i| i.outcome.as_deref().is_some_and(|o| o.starts_with("failed"))) {
+    for i in r.items.iter().filter(|i| {
+        i.outcome
+            .as_deref()
+            .is_some_and(|o| o.starts_with("failed"))
+    }) {
         println!("  {}: {}", i.path, i.outcome.as_deref().unwrap_or(""));
     }
 }
@@ -522,7 +692,11 @@ fn remove_flow(
     all_users: bool,
     json: bool,
 ) -> Result<()> {
-    eprintln!("== {} {}", target.name, target.version.as_deref().unwrap_or(""));
+    eprintln!(
+        "== {} {}",
+        target.name,
+        target.version.as_deref().unwrap_or("")
+    );
     let journal = ops::open_journal()?;
     if !skip_uninstaller {
         match uninstall::plan(target, mode) {
@@ -533,7 +707,11 @@ fn remove_flow(
                 eprintln!(
                     "uninstaller finished (exit {}), entry {}",
                     o.exit_code.map(|c| c.to_string()).unwrap_or("?".into()),
-                    if o.entry_removed { "removed" } else { "still present" }
+                    if o.entry_removed {
+                        "removed"
+                    } else {
+                        "still present"
+                    }
                 );
             }
             None => eprintln!("no uninstaller registered; continuing with a forced scan"),
@@ -543,7 +721,18 @@ fn remove_flow(
     let mut items = leftovers::scan(target, apps, depth, all_users);
     if items.is_empty() {
         eprintln!("No leftovers found.");
-        let r = ops::remove_leftovers(&journal, "uninstall", target, &items, depth, &ops::RemoveOptions { disposal, dry_run, restore_point: false })?;
+        let r = ops::remove_leftovers(
+            &journal,
+            "uninstall",
+            target,
+            &items,
+            depth,
+            &ops::RemoveOptions {
+                disposal,
+                dry_run,
+                restore_point: false,
+            },
+        )?;
         return output_report(&r.report, json, report);
     }
     if !json {
@@ -575,7 +764,18 @@ fn remove_flow(
             print_leftovers(&items);
         }
     }
-    let r = ops::remove_leftovers(&journal, "uninstall", target, &items, depth, &ops::RemoveOptions { disposal, dry_run, restore_point: sys::is_elevated() })?;
+    let r = ops::remove_leftovers(
+        &journal,
+        "uninstall",
+        target,
+        &items,
+        depth,
+        &ops::RemoveOptions {
+            disposal,
+            dry_run,
+            restore_point: sys::is_elevated(),
+        },
+    )?;
     if let Some(Err(e)) = &r.restore_point {
         eprintln!("note: no restore point ({e}); Raze's own backup still covers this removal");
     }
@@ -592,19 +792,37 @@ fn resolve_shortcut(p: &Path) -> Option<PathBuf> {
     if !startup::is_shortcut(p) {
         return None;
     }
-    let script = format!("(New-Object -ComObject WScript.Shell).CreateShortcut('{}').TargetPath", p.to_string_lossy().replace('\'', "''"));
+    let script = format!(
+        "(New-Object -ComObject WScript.Shell).CreateShortcut('{}').TargetPath",
+        p.to_string_lossy().replace('\'', "''")
+    );
     let (ok, out) = sys::powershell(&script).ok()?;
     let t = out.trim();
     (ok && !t.is_empty()).then(|| PathBuf::from(t))
 }
 
-fn cmd_clean(json: bool, targets: Vec<String>, privacy: bool, list: bool, dry_run: bool, yes: bool, report: Option<PathBuf>) -> Result<()> {
+fn cmd_clean(
+    json: bool,
+    targets: Vec<String>,
+    privacy: bool,
+    list: bool,
+    dry_run: bool,
+    yes: bool,
+    report: Option<PathBuf>,
+) -> Result<()> {
     if list {
         if json {
             return print_json(cleaners::TARGETS);
         }
         for t in cleaners::TARGETS {
-            println!("{:<24} {:<8} {}{}{}", t.id, format!("{:?}", t.group).to_lowercase(), t.label, if t.opt_in { "  [opt-in]" } else { "" }, if t.needs_admin { "  [admin]" } else { "" });
+            println!(
+                "{:<24} {:<8} {}{}{}",
+                t.id,
+                format!("{:?}", t.group).to_lowercase(),
+                t.label,
+                if t.opt_in { "  [opt-in]" } else { "" },
+                if t.needs_admin { "  [admin]" } else { "" }
+            );
         }
         return Ok(());
     }
@@ -616,10 +834,16 @@ fn cmd_clean(json: bool, targets: Vec<String>, privacy: bool, list: bool, dry_ru
         }
         targets.iter().map(String::as_str).collect()
     } else {
-        let want = if privacy { cleaners::Group::Privacy } else { cleaners::Group::Junk };
+        let want = if privacy {
+            cleaners::Group::Privacy
+        } else {
+            cleaners::Group::Junk
+        };
         cleaners::TARGETS
             .iter()
-            .filter(|t| !t.opt_in && (t.group == want || (!privacy && t.group == cleaners::Group::Browser)))
+            .filter(|t| {
+                !t.opt_in && (t.group == want || (!privacy && t.group == cleaners::Group::Browser))
+            })
             .filter(|t| !t.needs_admin || sys::is_elevated())
             .map(|t| t.id)
             .collect()
@@ -630,7 +854,12 @@ fn cmd_clean(json: bool, targets: Vec<String>, privacy: bool, list: bool, dry_ru
     if !json {
         for id in &ids {
             let n: Vec<_> = plan.iter().filter(|p| p.target == *id).collect();
-            println!("{:<24} {:>6} item(s) {:>10}", id, n.len(), human_bytes(n.iter().map(|p| p.size_bytes).sum()));
+            println!(
+                "{:<24} {:>6} item(s) {:>10}",
+                id,
+                n.len(),
+                human_bytes(n.iter().map(|p| p.size_bytes).sum())
+            );
         }
         println!("Total: {} item(s), {}", plan.len(), human_bytes(total));
     }
@@ -638,7 +867,12 @@ fn cmd_clean(json: bool, targets: Vec<String>, privacy: bool, list: bool, dry_ru
     let (op, _, res) = ops::clean(&journal, &ids, !go)?;
     if let Some(res) = &res {
         if !json {
-            println!("Removed {} item(s), {} reclaimed. {} skipped (in use).", res.removed, human_bytes(res.bytes), res.failed.len());
+            println!(
+                "Removed {} item(s), {} reclaimed. {} skipped (in use).",
+                res.removed,
+                human_bytes(res.bytes),
+                res.failed.len()
+            );
         }
     }
     if json || report.is_some() {
@@ -656,7 +890,10 @@ fn cmd_startup(json: bool, action: StartupCmd) -> Result<()> {
             if json {
                 return print_json(&entries);
             }
-            println!("{:<36} {:<8} {:>8}  {:<20} {}", "NAME", "STATE", "IMPACT", "WHERE", "COMMAND");
+            println!(
+                "{:<36} {:<8} {:>8}  {:<20} COMMAND",
+                "NAME", "STATE", "IMPACT", "WHERE"
+            );
             for a in &entries {
                 println!(
                     "{:<36} {:<8} {:>6}ms  {:<20} {}",
@@ -667,8 +904,15 @@ fn cmd_startup(json: bool, action: StartupCmd) -> Result<()> {
                     truncate(&a.entry.command, 70)
                 );
             }
-            let saving: u32 = entries.iter().filter(|a| a.entry.enabled).map(|a| a.impact.est_ms).sum();
-            println!("\nEnabled entries cost an estimated {:.1}s at logon.", saving as f64 / 1000.0);
+            let saving: u32 = entries
+                .iter()
+                .filter(|a| a.entry.enabled)
+                .map(|a| a.impact.est_ms)
+                .sum();
+            println!(
+                "\nEnabled entries cost an estimated {:.1}s at logon.",
+                saving as f64 / 1000.0
+            );
             Ok(())
         }
         StartupCmd::Disable { name } => toggle(&entries, &name, false),
@@ -678,32 +922,69 @@ fn cmd_startup(json: bool, action: StartupCmd) -> Result<()> {
 
 fn toggle(entries: &[startup::Autorun], name: &str, on: bool) -> Result<()> {
     let q = name.to_lowercase();
-    let hits: Vec<_> = entries.iter().filter(|a| a.entry.name.to_lowercase().contains(&q)).collect();
+    let hits: Vec<_> = entries
+        .iter()
+        .filter(|a| a.entry.name.to_lowercase().contains(&q))
+        .collect();
     let a = match hits.as_slice() {
         [one] => one,
         [] => bail!("no startup entry matches `{name}`"),
-        many => bail!("`{name}` matches {} entries: {}", many.len(), many.iter().map(|a| a.entry.name.as_str()).collect::<Vec<_>>().join(", ")),
+        many => bail!(
+            "`{name}` matches {} entries: {}",
+            many.len(),
+            many.iter()
+                .map(|a| a.entry.name.as_str())
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
     };
     startup::set_enabled(&a.entry, on)?;
-    println!("{} {}{}", if on { "Enabled" } else { "Disabled" }, a.entry.name, if on { String::new() } else { format!(" (saves about {} ms)", a.impact.est_ms) });
+    println!(
+        "{} {}{}",
+        if on { "Enabled" } else { "Disabled" },
+        a.entry.name,
+        if on {
+            String::new()
+        } else {
+            format!(" (saves about {} ms)", a.impact.est_ms)
+        }
+    );
     Ok(())
 }
 
 fn cmd_trace(json: bool, label: Option<String>, command: Vec<String>) -> Result<()> {
     let program = &command[0];
-    let label = label.unwrap_or_else(|| Path::new(program).file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or(program.clone()));
+    let label = label.unwrap_or_else(|| {
+        Path::new(program)
+            .file_name()
+            .map(|f| f.to_string_lossy().to_string())
+            .unwrap_or(program.clone())
+    });
     let scope = trace::Scope::default();
     eprintln!("capturing the 'before' snapshot...");
     let before = trace::capture(&scope);
-    eprintln!("{} files, {} keys. Launching {}...", before.files.len(), before.registry.len(), program);
+    eprintln!(
+        "{} files, {} keys. Launching {}...",
+        before.files.len(),
+        before.registry.len(),
+        program
+    );
     let mut journal = ops::open_journal()?;
     let id = journal.begin_trace(&label, Some(&command.join(" ")), None)?;
-    let snap_path = sys::data_dir().join("snapshots").join(format!("trace-{id}-before.json"));
+    let snap_path = sys::data_dir()
+        .join("snapshots")
+        .join(format!("trace-{id}-before.json"));
     trace::save(&before, &snap_path)?;
-    let status = std::process::Command::new(program).args(&command[1..]).status().with_context(|| format!("starting {program}"))?;
+    let status = std::process::Command::new(program)
+        .args(&command[1..])
+        .status()
+        .with_context(|| format!("starting {program}"))?;
     eprintln!("installer exited ({status}). Installers often finish in a child process.");
     if !confirm("Has the installation fully finished?")? {
-        eprintln!("Run `raze trace` again when ready; the before-snapshot is kept at {}.", snap_path.display());
+        eprintln!(
+            "Run `raze trace` again when ready; the before-snapshot is kept at {}.",
+            snap_path.display()
+        );
         return Ok(());
     }
     eprintln!("capturing the 'after' snapshot...");
@@ -714,9 +995,22 @@ fn cmd_trace(json: bool, label: Option<String>, command: Vec<String>) -> Result<
         return print_json(&delta);
     }
     use raze_core::snapshot::ChangeKind::*;
-    println!("Trace #{id} \"{label}\": {} added, {} modified, {} removed.", delta.count(Added), delta.count(Modified), delta.count(Removed));
+    println!(
+        "Trace #{id} \"{label}\": {} added, {} modified, {} removed.",
+        delta.count(Added),
+        delta.count(Modified),
+        delta.count(Removed)
+    );
     for c in delta.roots() {
-        println!("  + {:?}  {}{}", c.domain, c.path, c.value.as_deref().map(|v| format!(" -> {v}")).unwrap_or_default());
+        println!(
+            "  + {:?}  {}{}",
+            c.domain,
+            c.path,
+            c.value
+                .as_deref()
+                .map(|v| format!(" -> {v}"))
+                .unwrap_or_default()
+        );
     }
     println!("\nUndo this install later with `raze rollback {id}`.");
     Ok(())
@@ -730,7 +1024,13 @@ fn cmd_journal(json: bool, trace: Option<i64>, limit: usize) -> Result<()> {
             return print_json(&changes);
         }
         for (seq, c) in changes {
-            println!("{seq:>6}  {:?} {:?}  {}{}", c.kind, c.domain, c.path, c.value.map(|v| format!(" -> {v}")).unwrap_or_default());
+            println!(
+                "{seq:>6}  {:?} {:?}  {}{}",
+                c.kind,
+                c.domain,
+                c.path,
+                c.value.map(|v| format!(" -> {v}")).unwrap_or_default()
+            );
         }
         return Ok(());
     }
@@ -741,7 +1041,13 @@ fn cmd_journal(json: bool, trace: Option<i64>, limit: usize) -> Result<()> {
     }
     println!("Traces");
     for t in &traces {
-        println!("  #{:<4} {:<32} {:>6} changes  {}", t.id, truncate(&t.label, 32), t.changes, t.started_at);
+        println!(
+            "  #{:<4} {:<32} {:>6} changes  {}",
+            t.id,
+            truncate(&t.label, 32),
+            t.changes,
+            t.started_at
+        );
     }
     println!("\nOperations");
     for o in &ops_ {

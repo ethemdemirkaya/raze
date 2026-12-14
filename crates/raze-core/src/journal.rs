@@ -92,7 +92,9 @@ impl Journal {
     }
 
     pub fn schema_version(&self) -> Result<i64> {
-        Ok(self.conn.pragma_query_value(None, "user_version", |r| r.get(0))?)
+        Ok(self
+            .conn
+            .pragma_query_value(None, "user_version", |r| r.get(0))?)
     }
 
     // ---- operations -------------------------------------------------------------------------
@@ -124,14 +126,23 @@ impl Journal {
         self.conn.execute(
             "UPDATE operations SET finished_at = ?2, status = ?3, bytes_reclaimed = ?4,
              items_removed = ?5, report_json = ?6 WHERE id = ?1",
-            params![id, now(), status, bytes_reclaimed as i64, items_removed as i64, report_json],
+            params![
+                id,
+                now(),
+                status,
+                bytes_reclaimed as i64,
+                items_removed as i64,
+                report_json
+            ],
         )?;
         Ok(())
     }
 
     pub fn set_status(&self, id: i64, status: &str) -> Result<()> {
-        self.conn
-            .execute("UPDATE operations SET status = ?2 WHERE id = ?1", params![id, status])?;
+        self.conn.execute(
+            "UPDATE operations SET status = ?2 WHERE id = ?1",
+            params![id, status],
+        )?;
         Ok(())
     }
 
@@ -149,7 +160,11 @@ impl Journal {
     pub fn operation_report(&self, id: i64) -> Result<Option<String>> {
         Ok(self
             .conn
-            .query_row("SELECT report_json FROM operations WHERE id = ?1", [id], |r| r.get(0))
+            .query_row(
+                "SELECT report_json FROM operations WHERE id = ?1",
+                [id],
+                |r| r.get(0),
+            )
             .optional()?
             .flatten())
     }
@@ -178,14 +193,18 @@ impl Journal {
              WHERE {real} GROUP BY 1 HAVING b > 0 ORDER BY b DESC, 1 ASC"
         ))?;
         let by_app = stmt
-            .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)? as u64)))?
+            .query_map([], |r| {
+                Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)? as u64))
+            })?
             .collect::<std::result::Result<_, _>>()?;
         let mut stmt = self.conn.prepare(&format!(
             "SELECT substr(started_at, 1, 7), SUM(bytes_reclaimed) FROM operations
              WHERE {real} GROUP BY 1 ORDER BY 1 ASC"
         ))?;
         let by_month = stmt
-            .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)? as u64)))?
+            .query_map([], |r| {
+                Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)? as u64))
+            })?
             .collect::<std::result::Result<_, _>>()?;
         Ok(SpaceStats {
             lifetime_bytes: lifetime_bytes as u64,
@@ -198,7 +217,12 @@ impl Journal {
 
     // ---- install traces ---------------------------------------------------------------------
 
-    pub fn begin_trace(&self, label: &str, command: Option<&str>, app_id: Option<&str>) -> Result<i64> {
+    pub fn begin_trace(
+        &self,
+        label: &str,
+        command: Option<&str>,
+        app_id: Option<&str>,
+    ) -> Result<i64> {
         self.conn.execute(
             "INSERT INTO traces (label, command, app_id, started_at) VALUES (?1, ?2, ?3, ?4)",
             params![label, command, app_id, now()],
@@ -244,8 +268,10 @@ impl Journal {
     }
 
     pub fn link_trace(&self, trace_id: i64, app_id: &str) -> Result<()> {
-        self.conn
-            .execute("UPDATE traces SET app_id = ?2 WHERE id = ?1", params![trace_id, app_id])?;
+        self.conn.execute(
+            "UPDATE traces SET app_id = ?2 WHERE id = ?1",
+            params![trace_id, app_id],
+        )?;
         Ok(())
     }
 
@@ -271,7 +297,11 @@ impl Journal {
 
     /// Changes recorded by a trace, in the order they were observed.
     /// With `upto_seq`, only changes up to and including that journal point.
-    pub fn trace_changes(&self, trace_id: i64, upto_seq: Option<i64>) -> Result<Vec<(i64, Change)>> {
+    pub fn trace_changes(
+        &self,
+        trace_id: i64,
+        upto_seq: Option<i64>,
+    ) -> Result<Vec<(i64, Change)>> {
         let mut stmt = self.conn.prepare(
             "SELECT seq, domain, change, path, value FROM trace_changes
              WHERE trace_id = ?1 AND seq <= ?2 ORDER BY seq ASC",
@@ -288,11 +318,21 @@ impl Journal {
         let mut out = Vec::new();
         for row in rows {
             let (seq, domain, change, path, value) = row?;
-            let (Some(domain), Some(kind)) = (parse_enum::<Domain>(&domain), parse_enum::<ChangeKind>(&change))
-            else {
+            let (Some(domain), Some(kind)) = (
+                parse_enum::<Domain>(&domain),
+                parse_enum::<ChangeKind>(&change),
+            ) else {
                 continue;
             };
-            out.push((seq, Change { domain, kind, path, value }));
+            out.push((
+                seq,
+                Change {
+                    domain,
+                    kind,
+                    path,
+                    value,
+                },
+            ));
         }
         Ok(out)
     }
@@ -351,13 +391,19 @@ mod tests {
     #[test]
     fn space_stats_ignore_dry_runs_and_failures() {
         let j = Journal::in_memory().unwrap();
-        let a = j.begin_operation("uninstall", Some("x"), Some("Foo"), false, None).unwrap();
+        let a = j
+            .begin_operation("uninstall", Some("x"), Some("Foo"), false, None)
+            .unwrap();
         j.finish_operation(a, "ok", 1000, 3, None).unwrap();
-        let b = j.begin_operation("uninstall", Some("y"), Some("Bar"), true, None).unwrap();
+        let b = j
+            .begin_operation("uninstall", Some("y"), Some("Bar"), true, None)
+            .unwrap();
         j.finish_operation(b, "ok", 5000, 9, None).unwrap();
         let c = j.begin_operation("clean", None, None, false, None).unwrap();
         j.finish_operation(c, "failed", 7000, 1, None).unwrap();
-        let d = j.begin_operation("uninstall", Some("x"), Some("Foo"), false, None).unwrap();
+        let d = j
+            .begin_operation("uninstall", Some("x"), Some("Foo"), false, None)
+            .unwrap();
         j.finish_operation(d, "partial", 500, 1, None).unwrap();
 
         let s = j.space_stats().unwrap();
@@ -371,14 +417,26 @@ mod tests {
     #[test]
     fn rollback_plan_is_reverse_and_respects_journal_points() {
         let mut j = Journal::in_memory().unwrap();
-        let t = j.begin_trace("setup.exe", Some("setup.exe /S"), None).unwrap();
+        let t = j
+            .begin_trace("setup.exe", Some("setup.exe /S"), None)
+            .unwrap();
         j.record_changes(t, &[change("a"), change("b")]).unwrap();
         j.record_changes(t, &[change("c")]).unwrap();
         j.finish_trace(t).unwrap();
 
-        let all: Vec<String> = j.rollback_plan(t, None).unwrap().into_iter().map(|c| c.path).collect();
+        let all: Vec<String> = j
+            .rollback_plan(t, None)
+            .unwrap()
+            .into_iter()
+            .map(|c| c.path)
+            .collect();
         assert_eq!(all, ["c", "b", "a"]);
-        let partial: Vec<String> = j.rollback_plan(t, Some(0)).unwrap().into_iter().map(|c| c.path).collect();
+        let partial: Vec<String> = j
+            .rollback_plan(t, Some(0))
+            .unwrap()
+            .into_iter()
+            .map(|c| c.path)
+            .collect();
         assert_eq!(partial, ["c", "b"]);
         assert_eq!(j.traces().unwrap()[0].changes, 3);
     }

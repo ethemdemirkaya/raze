@@ -21,7 +21,14 @@ pub struct Scope {
 impl Default for Scope {
     fn default() -> Self {
         let mut folders = Vec::new();
-        for v in ["ProgramFiles", "ProgramFiles(x86)", "ProgramData", "APPDATA", "LOCALAPPDATA", "PUBLIC"] {
+        for v in [
+            "ProgramFiles",
+            "ProgramFiles(x86)",
+            "ProgramData",
+            "APPDATA",
+            "LOCALAPPDATA",
+            "PUBLIC",
+        ] {
             if let Some(p) = sys::env_path(v) {
                 if !folders.contains(&p) {
                     folders.push(p);
@@ -78,7 +85,11 @@ fn walk_registry(path: &str, out: &mut BTreeMap<String, BTreeMap<String, String>
 }
 
 fn walk_files(root: &Path, out: &mut BTreeMap<String, FileMeta>) {
-    for e in walkdir::WalkDir::new(root).follow_links(false).into_iter().filter_map(Result::ok) {
+    for e in walkdir::WalkDir::new(root)
+        .follow_links(false)
+        .into_iter()
+        .filter_map(Result::ok)
+    {
         let p = e.path().to_string_lossy().to_lowercase();
         if is_noise(&format!("{p}\\")) {
             continue;
@@ -90,7 +101,14 @@ fn walk_files(root: &Path, out: &mut BTreeMap<String, FileMeta>) {
             .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
             .map(|d| d.as_secs() as i64)
             .unwrap_or(0);
-        out.insert(p, FileMeta { size: if m.is_dir() { 0 } else { m.len() }, modified, is_dir: m.is_dir() });
+        out.insert(
+            p,
+            FileMeta {
+                size: if m.is_dir() { 0 } else { m.len() },
+                modified,
+                is_dir: m.is_dir(),
+            },
+        );
     }
 }
 
@@ -107,7 +125,10 @@ pub fn capture(scope: &Scope) -> Snapshot {
         for name in reg::subkeys(base) {
             if let Ok(k) = reg::open(&format!(r"{base}\{name}")) {
                 if reg::dword(&k, "Type").unwrap_or(0) & 0x30 != 0 {
-                    s.services.insert(name.to_lowercase(), reg::string(&k, "ImagePath").unwrap_or_default());
+                    s.services.insert(
+                        name.to_lowercase(),
+                        reg::string(&k, "ImagePath").unwrap_or_default(),
+                    );
                 }
             }
         }

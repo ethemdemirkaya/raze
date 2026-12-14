@@ -100,10 +100,17 @@ pub fn impact(e: &StartupEntry) -> Impact {
         ms = 50;
     }
 
-    if matches!(e.location, StartupLocation::RunKeyMachine | StartupLocation::Service) {
+    if matches!(
+        e.location,
+        StartupLocation::RunKeyMachine | StartupLocation::Service
+    ) {
         factors.push("runs for every user".into());
     }
-    if cmd.contains("--minimized") || cmd.contains("/background") || cmd.contains("-silent") || cmd.contains("--hidden") {
+    if cmd.contains("--minimized")
+        || cmd.contains("/background")
+        || cmd.contains("-silent")
+        || cmd.contains("--hidden")
+    {
         factors.push("starts hidden in the tray".into());
     }
 
@@ -113,7 +120,11 @@ pub fn impact(e: &StartupEntry) -> Impact {
         400..=899 => ImpactLevel::Medium,
         _ => ImpactLevel::High,
     };
-    Impact { est_ms: ms, level, factors }
+    Impact {
+        est_ms: ms,
+        level,
+        factors,
+    }
 }
 
 #[cfg(test)]
@@ -135,7 +146,10 @@ mod tests {
 
     #[test]
     fn heavy_launchers_rank_above_native_trays() {
-        let i = impact(&entry(r"C:\Users\u\AppData\Local\Discord\Update.exe --processStart Discord.exe", Some(150 << 20)));
+        let i = impact(&entry(
+            r"C:\Users\u\AppData\Local\Discord\Update.exe --processStart Discord.exe",
+            Some(150 << 20),
+        ));
         assert!(i.level >= ImpactLevel::Medium, "{i:?}");
         assert!(i.est_ms > 800, "{i:?}");
     }

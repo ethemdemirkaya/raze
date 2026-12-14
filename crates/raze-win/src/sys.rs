@@ -88,9 +88,7 @@ pub fn relaunch_elevated(args: &str) -> std::io::Result<()> {
     let params = HSTRING::from(args);
     let verb = HSTRING::from("runas");
     // SAFETY: all strings are valid, NUL-terminated HSTRINGs that outlive the call.
-    let r = unsafe {
-        ShellExecuteW(None, &verb, &exe, &params, PCWSTR::null(), SW_SHOWNORMAL)
-    };
+    let r = unsafe { ShellExecuteW(None, &verb, &exe, &params, PCWSTR::null(), SW_SHOWNORMAL) };
     if r.0 as isize <= 32 {
         return Err(std::io::Error::other("elevation was cancelled or failed"));
     }

@@ -15,7 +15,12 @@ pub fn create(description: &str) -> Result<(), String> {
     );
     match sys::powershell(&script) {
         Ok((true, _)) => Ok(()),
-        Ok((false, out)) => Err(out.lines().find(|l| !l.trim().is_empty()).unwrap_or("failed").trim().to_string()),
+        Ok((false, out)) => Err(out
+            .lines()
+            .find(|l| !l.trim().is_empty())
+            .unwrap_or("failed")
+            .trim()
+            .to_string()),
         Err(e) => Err(e.to_string()),
     }
 }

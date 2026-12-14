@@ -52,11 +52,22 @@ pub fn list(opts: ListOptions) -> Vec<InstalledApp> {
         apps.extend(adapters::msix());
     }
 
-    apps.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()).then(a.id.cmp(&b.id)));
+    apps.sort_by(|a, b| {
+        a.name
+            .to_lowercase()
+            .cmp(&b.name.to_lowercase())
+            .then(a.id.cmp(&b.id))
+    });
     apps
 }
 
-fn collect_uninstall_key(out: &mut Vec<InstalledApp>, base: &str, hive: Hive, view: Arch, sid: Option<String>) {
+fn collect_uninstall_key(
+    out: &mut Vec<InstalledApp>,
+    base: &str,
+    hive: Hive,
+    view: Arch,
+    sid: Option<String>,
+) {
     for sub in reg::subkeys(base) {
         let path = format!(r"{base}\{sub}");
         if let Some(app) = read_entry(&path, &sub, hive, view, sid.clone()) {
@@ -66,10 +77,18 @@ fn collect_uninstall_key(out: &mut Vec<InstalledApp>, base: &str, hive: Hive, vi
 }
 
 /// Read one `Uninstall\<key>` entry. `None` when it has no display name (not a real app).
-pub fn read_entry(path: &str, key_name: &str, hive: Hive, view: Arch, sid: Option<String>) -> Option<InstalledApp> {
+pub fn read_entry(
+    path: &str,
+    key_name: &str,
+    hive: Hive,
+    view: Arch,
+    sid: Option<String>,
+) -> Option<InstalledApp> {
     let k = reg::open(path).ok()?;
     let name = reg::string(&k, "DisplayName")?;
-    let release = reg::string(&k, "ReleaseType").unwrap_or_default().to_lowercase();
+    let release = reg::string(&k, "ReleaseType")
+        .unwrap_or_default()
+        .to_lowercase();
     let system_component = reg::dword(&k, "SystemComponent") == Some(1)
         || reg::string(&k, "ParentKeyName").is_some()
         || release.contains("update")
@@ -78,7 +97,9 @@ pub fn read_entry(path: &str, key_name: &str, hive: Hive, view: Arch, sid: Optio
     let size_bytes = reg::dword(&k, "EstimatedSize").map(|kb| kb as u64 * 1024);
     let icon_path = reg::string(&k, "DisplayIcon").map(|s| {
         let s = s.trim_matches('"');
-        s.rsplit_once(',').map(|(p, _)| p.to_string()).unwrap_or_else(|| s.to_string())
+        s.rsplit_once(',')
+            .map(|(p, _)| p.to_string())
+            .unwrap_or_else(|| s.to_string())
     });
     let install_location = reg::string(&k, "InstallLocation")
         .map(|l| l.trim_matches('"').to_string())
@@ -136,10 +157,16 @@ fn dedupe(apps: &mut Vec<InstalledApp>) {
     let mut best: HashMap<(String, Option<String>, Option<String>), usize> = HashMap::new();
     let mut keep = vec![true; apps.len()];
     let richness = |a: &InstalledApp| {
-        a.install_location.is_some() as u8 + a.size_bytes.is_some() as u8 + a.uninstall_command.is_some() as u8
+        a.install_location.is_some() as u8
+            + a.size_bytes.is_some() as u8
+            + a.uninstall_command.is_some() as u8
     };
     for (i, a) in apps.iter().enumerate() {
-        let key = (a.name.to_lowercase(), a.version.clone(), a.publisher.clone());
+        let key = (
+            a.name.to_lowercase(),
+            a.version.clone(),
+            a.publisher.clone(),
+        );
         match best.get(&key) {
             Some(&j) if richness(&apps[j]) >= richness(a) => keep[i] = false,
             Some(&j) => {
@@ -186,7 +213,8 @@ pub fn owner_of<'a>(apps: &'a [InstalledApp], file: &std::path::Path) -> Option<
         .filter_map(|a| {
             let loc = a.install_location.as_deref()?.to_lowercase();
             let loc = loc.trim_end_matches('\\');
-            (loc.len() > 3 && (target == loc || target.starts_with(&format!("{loc}\\")))).then_some((loc.len(), a))
+            (loc.len() > 3 && (target == loc || target.starts_with(&format!("{loc}\\"))))
+                .then_some((loc.len(), a))
         })
         .max_by_key(|(len, _)| *len)
         .map(|(_, a)| a)

@@ -41,7 +41,11 @@ impl From<&Leftover> for ReportItem {
             value: l.value.clone(),
             size_bytes: l.size_bytes,
             confidence: l.confidence,
-            action: if l.selected { Action::Remove } else { Action::Keep },
+            action: if l.selected {
+                Action::Remove
+            } else {
+                Action::Keep
+            },
             reasons: l.reasons.clone(),
             outcome: None,
         }
@@ -98,7 +102,11 @@ impl Report {
     /// Sort items and recompute totals. Call after mutating items.
     pub fn finalise(&mut self) {
         self.items.sort_by(|a, b| {
-            (a.kind, a.path.to_lowercase(), &a.value).cmp(&(b.kind, b.path.to_lowercase(), &b.value))
+            (a.kind, a.path.to_lowercase(), &a.value).cmp(&(
+                b.kind,
+                b.path.to_lowercase(),
+                &b.value,
+            ))
         });
         let mut t = Totals {
             items: self.items.len() as u64,
@@ -141,11 +149,18 @@ impl Report {
                 reasons = esc(&i.reasons.join("; ")),
             ));
         }
-        let notes: String = self.notes.iter().map(|n| format!("<li>{}</li>", esc(n))).collect();
+        let notes: String = self
+            .notes
+            .iter()
+            .map(|n| format!("<li>{}</li>", esc(n)))
+            .collect();
         let title = format!(
             "Raze {} report{}",
             self.operation,
-            self.target.as_deref().map(|t| format!(": {t}")).unwrap_or_default()
+            self.target
+                .as_deref()
+                .map(|t| format!(": {t}"))
+                .unwrap_or_default()
         );
         format!(
             r#"<!DOCTYPE html>
@@ -174,16 +189,32 @@ tr.keep td,tr.skip td{{opacity:.55}} tr.remove td:nth-child(5){{color:var(--acce
 </body></html>
 "#,
             title = esc(&title),
-            dry = if self.dry_run { "<span class=dry>dry run</span>" } else { "" },
+            dry = if self.dry_run {
+                "<span class=dry>dry run</span>"
+            } else {
+                ""
+            },
             schema = esc(&self.schema),
-            generated = self.generated_at.as_deref().map(|g| format!(" · {}", esc(g))).unwrap_or_default(),
-            depth = self.depth.as_deref().map(|d| format!(" · depth {}", esc(d))).unwrap_or_default(),
+            generated = self
+                .generated_at
+                .as_deref()
+                .map(|g| format!(" · {}", esc(g)))
+                .unwrap_or_default(),
+            depth = self
+                .depth
+                .as_deref()
+                .map(|d| format!(" · depth {}", esc(d)))
+                .unwrap_or_default(),
             items = self.totals.items,
             to_remove = self.totals.to_remove,
             bytes = human_bytes(self.totals.bytes_to_remove),
             removed = self.totals.removed,
             failed = self.totals.failed,
-            notes_block = if notes.is_empty() { String::new() } else { format!("<ul>{notes}</ul>\n") },
+            notes_block = if notes.is_empty() {
+                String::new()
+            } else {
+                format!("<ul>{notes}</ul>\n")
+            },
         )
     }
 }

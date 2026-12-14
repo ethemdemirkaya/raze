@@ -59,13 +59,41 @@ const fn b3(a: u8, b: u8, c: u8) -> Pass {
 
 /// Gutmann's table: 4 random, 27 fixed patterns, 4 random.
 const GUTMANN: [Pass; 35] = [
-    Pass::Random, Pass::Random, Pass::Random, Pass::Random,
-    b1(0x55), b1(0xAA), b3(0x92, 0x49, 0x24), b3(0x49, 0x24, 0x92), b3(0x24, 0x92, 0x49),
-    b1(0x00), b1(0x11), b1(0x22), b1(0x33), b1(0x44), b1(0x55), b1(0x66), b1(0x77),
-    b1(0x88), b1(0x99), b1(0xAA), b1(0xBB), b1(0xCC), b1(0xDD), b1(0xEE), b1(0xFF),
-    b3(0x92, 0x49, 0x24), b3(0x49, 0x24, 0x92), b3(0x24, 0x92, 0x49),
-    b3(0x6D, 0xB6, 0xDB), b3(0xB6, 0xDB, 0x6D), b3(0xDB, 0x6D, 0xB6),
-    Pass::Random, Pass::Random, Pass::Random, Pass::Random,
+    Pass::Random,
+    Pass::Random,
+    Pass::Random,
+    Pass::Random,
+    b1(0x55),
+    b1(0xAA),
+    b3(0x92, 0x49, 0x24),
+    b3(0x49, 0x24, 0x92),
+    b3(0x24, 0x92, 0x49),
+    b1(0x00),
+    b1(0x11),
+    b1(0x22),
+    b1(0x33),
+    b1(0x44),
+    b1(0x55),
+    b1(0x66),
+    b1(0x77),
+    b1(0x88),
+    b1(0x99),
+    b1(0xAA),
+    b1(0xBB),
+    b1(0xCC),
+    b1(0xDD),
+    b1(0xEE),
+    b1(0xFF),
+    b3(0x92, 0x49, 0x24),
+    b3(0x49, 0x24, 0x92),
+    b3(0x24, 0x92, 0x49),
+    b3(0x6D, 0xB6, 0xDB),
+    b3(0xB6, 0xDB, 0x6D),
+    b3(0xDB, 0x6D, 0xB6),
+    Pass::Random,
+    Pass::Random,
+    Pass::Random,
+    Pass::Random,
 ];
 
 impl Method {
@@ -75,7 +103,13 @@ impl Method {
             Method::Random => vec![Pass::Random],
             Method::Dod3 => vec![b1(0x00), b1(0xFF), Pass::Random],
             Method::Dod7 => vec![
-                b1(0x00), b1(0xFF), Pass::Random, b1(0x96), b1(0x00), b1(0xFF), Pass::Random,
+                b1(0x00),
+                b1(0xFF),
+                Pass::Random,
+                b1(0x96),
+                b1(0x00),
+                b1(0xFF),
+                Pass::Random,
             ],
             Method::Gutmann => GUTMANN.to_vec(),
         }
@@ -109,14 +143,17 @@ fn overwrite(f: &mut File, len: u64, pass: Pass, path: &Path) -> Result<()> {
 }
 
 fn verify_pattern(f: &mut File, len: u64, pass: Pass, path: &Path) -> Result<()> {
-    let Pass::Pattern(..) = pass else { return Ok(()) };
+    let Pass::Pattern(..) = pass else {
+        return Ok(());
+    };
     let mut buf = vec![0u8; BUF];
     let mut expect = vec![0u8; BUF];
     f.seek(SeekFrom::Start(0)).map_err(|e| Error::io(path, e))?;
     let mut read = 0u64;
     while read < len {
         let n = ((len - read) as usize).min(BUF);
-        f.read_exact(&mut buf[..n]).map_err(|e| Error::io(path, e))?;
+        f.read_exact(&mut buf[..n])
+            .map_err(|e| Error::io(path, e))?;
         fill(&mut expect[..n], pass, read);
         if buf[..n] != expect[..n] {
             return Err(Error::Verify {
@@ -134,7 +171,10 @@ fn verify_pattern(f: &mut File, len: u64, pass: Pass, path: &Path) -> Result<()>
 pub fn shred_file(path: &Path, method: Method) -> Result<u64> {
     let meta = fs::symlink_metadata(path).map_err(|e| Error::io(path, e))?;
     if !meta.is_file() {
-        return Err(Error::Other(format!("not a regular file: {}", path.display())));
+        return Err(Error::Other(format!(
+            "not a regular file: {}",
+            path.display()
+        )));
     }
     let len = meta.len();
     // Clear read-only so we can write.

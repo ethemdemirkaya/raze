@@ -26,7 +26,12 @@ pub enum Restore {
     /// `reg import <file>`.
     RegImport { file: String },
     /// Re-create one value with its exact type and bytes.
-    RegValue { key: String, name: String, vtype: u32, data_hex: String },
+    RegValue {
+        key: String,
+        name: String,
+        vtype: u32,
+        data_hex: String,
+    },
     /// `schtasks /create /xml <file>`.
     Task { path: String, file: String },
     /// Nothing can bring it back (shredded or deleted without backup).
@@ -138,7 +143,11 @@ fn clear_readonly(p: &Path) {
 }
 
 fn remove_path(p: &Path) -> std::io::Result<()> {
-    let first = if p.is_dir() { fs::remove_dir_all(p) } else { fs::remove_file(p) };
+    let first = if p.is_dir() {
+        fs::remove_dir_all(p)
+    } else {
+        fs::remove_file(p)
+    };
     if first.is_ok() {
         return Ok(());
     }
@@ -162,7 +171,11 @@ fn force_remove(p: &Path, first_err: std::io::Error) -> Result<String, String> {
     }
     let mut scheduled = true;
     if p.is_dir() {
-        for e in walkdir::WalkDir::new(p).contents_first(true).into_iter().flatten() {
+        for e in walkdir::WalkDir::new(p)
+            .contents_first(true)
+            .into_iter()
+            .flatten()
+        {
             scheduled &= sys::delete_on_reboot(e.path()).is_ok();
         }
     } else {
@@ -211,14 +224,26 @@ pub fn remove(items: &[Leftover], operation_id: i64, label: &str, disposal: Disp
         }
         m.entries.push(entry);
     }
-    if disposal == Disposal::Backup || m.entries.iter().any(|e| !matches!(e.restore, Restore::None)) {
+    if disposal == Disposal::Backup
+        || m.entries
+            .iter()
+            .any(|e| !matches!(e.restore, Restore::None))
+    {
         let _ = fs::create_dir_all(&dir);
-        let _ = fs::write(dir.join("manifest.json"), serde_json::to_vec_pretty(&m).unwrap_or_default());
+        let _ = fs::write(
+            dir.join("manifest.json"),
+            serde_json::to_vec_pretty(&m).unwrap_or_default(),
+        );
     }
     m
 }
 
-fn remove_one(item: &Leftover, n: usize, dir: &Path, disposal: Disposal) -> Result<(String, Restore), String> {
+fn remove_one(
+    item: &Leftover,
+    n: usize,
+    dir: &Path,
+    disposal: Disposal,
+) -> Result<(String, Restore), String> {
     let backup = disposal == Disposal::Backup;
     match item.kind {
         TraceKind::File | TraceKind::Folder | TraceKind::Shortcut => {
@@ -263,9 +288,12 @@ fn remove_one(item: &Leftover, n: usize, dir: &Path, disposal: Disposal) -> Resu
             let mut restore = Restore::None;
             if backup {
                 let file = dir.join("reg").join(format!("{n}.reg"));
-                fs::create_dir_all(file.parent().expect("has parent")).map_err(|e| format!("failed: {e}"))?;
+                fs::create_dir_all(file.parent().expect("has parent"))
+                    .map_err(|e| format!("failed: {e}"))?;
                 reg_export(&item.path, &file).map_err(|e| format!("failed: backup: {e}"))?;
-                restore = Restore::RegImport { file: file.to_string_lossy().into() };
+                restore = Restore::RegImport {
+                    file: file.to_string_lossy().into(),
+                };
             }
             reg::delete_tree(&item.path).map_err(|e| format!("failed: {e}"))?;
             Ok(("removed".into(), restore))
@@ -285,16 +313,22 @@ fn remove_one(item: &Leftover, n: usize, dir: &Path, disposal: Disposal) -> Resu
                 data_hex: hex(&v.bytes),
             };
             reg::delete_value(&item.path, name).map_err(|e| format!("failed: {e}"))?;
-            Ok(("removed".into(), if backup { restore } else { Restore::None }))
+            Ok((
+                "removed".into(),
+                if backup { restore } else { Restore::None },
+            ))
         }
         TraceKind::Service => {
             let key = format!(r"HKLM\SYSTEM\CurrentControlSet\Services\{}", item.path);
             let mut restore = Restore::None;
             if backup && reg::exists(&key) {
                 let file = dir.join("reg").join(format!("{n}.reg"));
-                fs::create_dir_all(file.parent().expect("has parent")).map_err(|e| format!("failed: {e}"))?;
+                fs::create_dir_all(file.parent().expect("has parent"))
+                    .map_err(|e| format!("failed: {e}"))?;
                 reg_export(&key, &file).map_err(|e| format!("failed: backup: {e}"))?;
-                restore = Restore::RegImport { file: file.to_string_lossy().into() };
+                restore = Restore::RegImport {
+                    file: file.to_string_lossy().into(),
+                };
             }
             services::stop_and_delete(&item.path).map_err(|e| format!("failed: {e}"))?;
             Ok(("removed".into(), restore))
@@ -302,9 +336,11 @@ fn remove_one(item: &Leftover, n: usize, dir: &Path, disposal: Disposal) -> Resu
         TraceKind::ScheduledTask => {
             let mut restore = Restore::None;
             if backup {
-                let xml = tasks::export_xml(&item.path).map_err(|e| format!("failed: backup: {e}"))?;
+                let xml =
+                    tasks::export_xml(&item.path).map_err(|e| format!("failed: backup: {e}"))?;
                 let file = dir.join("tasks").join(format!("{n}.xml"));
-                fs::create_dir_all(file.parent().expect("has parent")).map_err(|e| format!("failed: {e}"))?;
+                fs::create_dir_all(file.parent().expect("has parent"))
+                    .map_err(|e| format!("failed: {e}"))?;
                 fs::write(&file, xml).map_err(|e| format!("failed: {e}"))?;
                 restore = Restore::Task {
                     path: item.path.clone(),
@@ -327,13 +363,20 @@ pub fn undo(m: &mut Manifest) -> (usize, Vec<String>) {
             Restore::Move { original, backup } => {
                 let orig = Path::new(original);
                 if orig.exists() {
-                    Err(std::io::Error::other(format!("{original} exists again; not overwriting")))
+                    Err(std::io::Error::other(format!(
+                        "{original} exists again; not overwriting"
+                    )))
                 } else {
                     move_into(Path::new(backup), orig)
                 }
             }
             Restore::RegImport { file } => reg_import(file),
-            Restore::RegValue { key, name, vtype, data_hex } => {
+            Restore::RegValue {
+                key,
+                name,
+                vtype,
+                data_hex,
+            } => {
                 let (hkey, sub) = match reg::split(key) {
                     Ok(x) => x,
                     Err(e) => {
@@ -342,11 +385,17 @@ pub fn undo(m: &mut Manifest) -> (usize, Vec<String>) {
                     }
                 };
                 winreg::RegKey::predef(hkey)
-                    .create_subkey_with_flags(sub, winreg::enums::KEY_ALL_ACCESS | winreg::enums::KEY_WOW64_64KEY)
+                    .create_subkey_with_flags(
+                        sub,
+                        winreg::enums::KEY_ALL_ACCESS | winreg::enums::KEY_WOW64_64KEY,
+                    )
                     .and_then(|(k, _)| {
                         k.set_raw_value(
                             name,
-                            &winreg::RegValue { bytes: unhex(data_hex), vtype: reg::vtype_from_code(*vtype) },
+                            &winreg::RegValue {
+                                bytes: unhex(data_hex),
+                                vtype: reg::vtype_from_code(*vtype),
+                            },
                         )
                     })
             }
@@ -358,13 +407,17 @@ pub fn undo(m: &mut Manifest) -> (usize, Vec<String>) {
         }
     }
     m.undone = true;
-    let path = backups_root().join(m.operation_id.to_string()).join("manifest.json");
+    let path = backups_root()
+        .join(m.operation_id.to_string())
+        .join("manifest.json");
     let _ = fs::write(path, serde_json::to_vec_pretty(m).unwrap_or_default());
     (ok, errors)
 }
 
 pub fn load_manifest(operation_id: i64) -> std::io::Result<Manifest> {
-    let p = backups_root().join(operation_id.to_string()).join("manifest.json");
+    let p = backups_root()
+        .join(operation_id.to_string())
+        .join("manifest.json");
     let bytes = fs::read(&p)?;
     serde_json::from_slice(&bytes).map_err(std::io::Error::other)
 }
@@ -382,7 +435,7 @@ pub fn list_backups() -> Vec<(i64, String, usize, u64, bool)> {
             Some((id, m.label, m.entries.len(), size, m.undone))
         })
         .collect();
-    out.sort_by(|a, b| b.0.cmp(&a.0));
+    out.sort_by_key(|b| std::cmp::Reverse(b.0));
     out
 }
 
@@ -430,13 +483,28 @@ mod tests {
         let items = vec![
             item(TraceKind::Folder, &folder),
             item(TraceKind::File, &lone),
-            Leftover { kind: TraceKind::RegistryKey, path: key.into(), ..item(TraceKind::RegistryKey, &folder) },
-            Leftover { selected: false, ..item(TraceKind::File, Path::new(r"C:\Windows\notepad.exe")) },
+            Leftover {
+                kind: TraceKind::RegistryKey,
+                path: key.into(),
+                ..item(TraceKind::RegistryKey, &folder)
+            },
+            Leftover {
+                selected: false,
+                ..item(TraceKind::File, Path::new(r"C:\Windows\notepad.exe"))
+            },
         ];
         let id = 990_000 + (std::process::id() as i64 % 1000);
         let mut manifest = remove(&items, id, "test", Disposal::Backup);
-        assert_eq!(manifest.entries.len(), 3, "unselected item must not be touched");
-        assert!(manifest.entries.iter().all(|e| e.outcome == "removed"), "{:?}", manifest.entries);
+        assert_eq!(
+            manifest.entries.len(),
+            3,
+            "unselected item must not be touched"
+        );
+        assert!(
+            manifest.entries.iter().all(|e| e.outcome == "removed"),
+            "{:?}",
+            manifest.entries
+        );
         assert!(!folder.exists() && !lone.exists() && !reg::exists(key));
 
         let (restored, errors) = undo(&mut manifest);

@@ -33,26 +33,44 @@ pub fn find_app<'a>(apps: &'a [InstalledApp], query: &str) -> Result<&'a Install
     if let Some(a) = apps.iter().find(|a| a.name.to_lowercase() == q) {
         return Ok(a);
     }
-    let hits: Vec<&InstalledApp> = apps.iter().filter(|a| a.name.to_lowercase().contains(&q)).collect();
+    let hits: Vec<&InstalledApp> = apps
+        .iter()
+        .filter(|a| a.name.to_lowercase().contains(&q))
+        .collect();
     match hits.len() {
         0 => Err(format!("no installed app matches `{query}`")),
         1 => Ok(hits[0]),
         _ => Err(format!(
             "`{query}` matches {} apps; be more specific or pass an id:\n{}",
             hits.len(),
-            hits.iter().take(12).map(|a| format!("  {}  ({})", a.name, a.id)).collect::<Vec<_>>().join("\n")
+            hits.iter()
+                .take(12)
+                .map(|a| format!("  {}  ({})", a.name, a.id))
+                .collect::<Vec<_>>()
+                .join("\n")
         )),
     }
 }
 
 /// Build the report for a leftover list (before or after removal).
-pub fn leftover_report(op: &str, app: &InstalledApp, items: &[Leftover], depth: Depth, dry_run: bool, manifest: Option<&Manifest>) -> Report {
+pub fn leftover_report(
+    op: &str,
+    app: &InstalledApp,
+    items: &[Leftover],
+    depth: Depth,
+    dry_run: bool,
+    manifest: Option<&Manifest>,
+) -> Report {
     let mut r = Report::new(op, Some(&app.name), dry_run);
     r.depth = Some(format!("{depth:?}").to_lowercase());
     r.items = items.iter().map(ReportItem::from).collect();
     if let Some(m) = manifest {
         for item in &mut r.items {
-            if let Some(e) = m.entries.iter().find(|e| e.path == item.path && e.value == item.value && e.kind == item.kind) {
+            if let Some(e) = m
+                .entries
+                .iter()
+                .find(|e| e.path == item.path && e.value == item.value && e.kind == item.kind)
+            {
                 item.outcome = Some(e.outcome.clone());
                 if e.outcome.starts_with("skipped") {
                     item.action = Action::Skip;
@@ -86,37 +104,67 @@ pub fn remove_leftovers(
     depth: Depth,
     opts: &RemoveOptions,
 ) -> raze_core::Result<Removal> {
-    let backup_dir = (opts.disposal == Disposal::Backup && !opts.dry_run).then(quarantine::backups_root);
+    let backup_dir =
+        (opts.disposal == Disposal::Backup && !opts.dry_run).then(quarantine::backups_root);
     let op = journal.begin_operation(
         kind,
         Some(&app.id),
         Some(&app.name),
         opts.dry_run,
-        backup_dir.as_ref().map(|p| p.to_string_lossy().to_string()).as_deref(),
+        backup_dir
+            .as_ref()
+            .map(|p| p.to_string_lossy().to_string())
+            .as_deref(),
     )?;
     if opts.dry_run {
         let report = leftover_report(kind, app, items, depth, true, None);
         journal.finish_operation(op, "ok", 0, 0, Some(&report.to_json()))?;
-        return Ok(Removal { operation_id: op, report, restore_point: None });
+        return Ok(Removal {
+            operation_id: op,
+            report,
+            restore_point: None,
+        });
     }
-    let rp = opts.restore_point.then(|| restore::create(&format!("before removing {}", app.name)));
+    let rp = opts
+        .restore_point
+        .then(|| restore::create(&format!("before removing {}", app.name)));
     let manifest = quarantine::remove(items, op, &app.name, opts.disposal);
     let report = leftover_report(kind, app, items, depth, false, Some(&manifest));
-    let removed: Vec<_> = manifest.entries.iter().filter(|e| e.outcome == "removed" || e.outcome == "shredded" || e.outcome == "scheduled for reboot").collect();
+    let removed: Vec<_> = manifest
+        .entries
+        .iter()
+        .filter(|e| {
+            e.outcome == "removed" || e.outcome == "shredded" || e.outcome == "scheduled for reboot"
+        })
+        .collect();
     let bytes: u64 = removed.iter().map(|e| e.size_bytes).sum();
-    let failed = manifest.entries.iter().any(|e| e.outcome.starts_with("failed"));
+    let failed = manifest
+        .entries
+        .iter()
+        .any(|e| e.outcome.starts_with("failed"));
     let status = match (removed.is_empty(), failed) {
         (_, false) => "ok",
         (false, true) => "partial",
         (true, true) => "failed",
     };
-    journal.finish_operation(op, status, bytes, removed.len() as u64, Some(&report.to_json()))?;
-    Ok(Removal { operation_id: op, report, restore_point: rp })
+    journal.finish_operation(
+        op,
+        status,
+        bytes,
+        removed.len() as u64,
+        Some(&report.to_json()),
+    )?;
+    Ok(Removal {
+        operation_id: op,
+        report,
+        restore_point: rp,
+    })
 }
 
 /// Undo an operation from its backup manifest and mark it undone in the journal.
 pub fn undo(journal: &Journal, operation_id: i64) -> Result<(usize, Vec<String>), String> {
-    let mut m = quarantine::load_manifest(operation_id).map_err(|e| format!("no backup for operation {operation_id}: {e}"))?;
+    let mut m = quarantine::load_manifest(operation_id)
+        .map_err(|e| format!("no backup for operation {operation_id}: {e}"))?;
     if m.undone {
         return Err(format!("operation {operation_id} was already undone"));
     }
@@ -127,7 +175,11 @@ pub fn undo(journal: &Journal, operation_id: i64) -> Result<(usize, Vec<String>)
 
 /// Turn a trace's recorded changes into removable items: everything the installer *added*
 /// after journal point `to_seq`.
-pub fn rollback_items(journal: &Journal, trace_id: i64, to_seq: Option<i64>) -> raze_core::Result<Vec<Leftover>> {
+pub fn rollback_items(
+    journal: &Journal,
+    trace_id: i64,
+    to_seq: Option<i64>,
+) -> raze_core::Result<Vec<Leftover>> {
     let plan = journal.rollback_plan(trace_id, to_seq)?;
     let mut items: Vec<Leftover> = plan
         .into_iter()
@@ -155,7 +207,12 @@ pub fn rollback_items(journal: &Journal, trace_id: i64, to_seq: Option<i64>) -> 
     // Services are removed through the SCM; drop their raw registry keys.
     let has_services = items.iter().any(|l| l.kind == TraceKind::Service);
     if has_services {
-        items.retain(|l| !(l.kind.is_registry() && l.path.to_lowercase().starts_with(r"hklm\system\currentcontrolset\services\")));
+        items.retain(|l| {
+            !(l.kind.is_registry()
+                && l.path
+                    .to_lowercase()
+                    .starts_with(r"hklm\system\currentcontrolset\services\"))
+        });
     }
     // Remove only roots: a folder or key covers what is under it.
     let roots: Vec<(TraceKind, String)> = items
@@ -165,8 +222,14 @@ pub fn rollback_items(journal: &Journal, trace_id: i64, to_seq: Option<i64>) -> 
         .collect();
     items.retain(|l| {
         !roots.iter().any(|(k, p)| {
-            let family = if *k == TraceKind::Folder { matches!(l.kind, TraceKind::File | TraceKind::Folder) } else { l.kind.is_registry() };
-            family && (l.path.starts_with(&format!("{p}\\")) || (l.kind == TraceKind::RegistryValue && &l.path == p))
+            let family = if *k == TraceKind::Folder {
+                matches!(l.kind, TraceKind::File | TraceKind::Folder)
+            } else {
+                l.kind.is_registry()
+            };
+            family
+                && (l.path.starts_with(&format!("{p}\\"))
+                    || (l.kind == TraceKind::RegistryValue && &l.path == p))
         })
     });
     for l in &mut items {
@@ -178,15 +241,40 @@ pub fn rollback_items(journal: &Journal, trace_id: i64, to_seq: Option<i64>) -> 
 }
 
 /// Run a cleaner plan and journal it.
-pub fn clean(journal: &Journal, ids: &[&str], dry_run: bool) -> raze_core::Result<(i64, Vec<cleaners::PlannedItem>, Option<cleaners::Result>)> {
+pub fn clean(
+    journal: &Journal,
+    ids: &[&str],
+    dry_run: bool,
+) -> raze_core::Result<(i64, Vec<cleaners::PlannedItem>, Option<cleaners::Result>)> {
     let plan = cleaners::plan(ids);
-    let kind = if ids.iter().all(|i| cleaners::target(i).is_some_and(|t| t.group == cleaners::Group::Privacy)) { "privacy" } else { "clean" };
-    let op = journal.begin_operation(kind, None, Some(&format!("{kind}: {}", ids.join(", "))), dry_run, None)?;
+    let kind = if ids
+        .iter()
+        .all(|i| cleaners::target(i).is_some_and(|t| t.group == cleaners::Group::Privacy))
+    {
+        "privacy"
+    } else {
+        "clean"
+    };
+    let op = journal.begin_operation(
+        kind,
+        None,
+        Some(&format!("{kind}: {}", ids.join(", "))),
+        dry_run,
+        None,
+    )?;
     let mut report = Report::new(kind, None, dry_run);
     report.items = plan
         .iter()
         .map(|p| ReportItem {
-            kind: if p.path.starts_with("HK") { if p.value.is_some() { TraceKind::RegistryValue } else { TraceKind::RegistryKey } } else { TraceKind::File },
+            kind: if p.path.starts_with("HK") {
+                if p.value.is_some() {
+                    TraceKind::RegistryValue
+                } else {
+                    TraceKind::RegistryKey
+                }
+            } else {
+                TraceKind::File
+            },
             path: p.path.clone(),
             value: p.value.clone(),
             size_bytes: p.size_bytes,
@@ -202,7 +290,11 @@ pub fn clean(journal: &Journal, ids: &[&str], dry_run: bool) -> raze_core::Resul
         return Ok((op, plan, None));
     }
     let res = cleaners::execute(&plan);
-    let status = if res.failed.is_empty() { "ok" } else { "partial" };
+    let status = if res.failed.is_empty() {
+        "ok"
+    } else {
+        "partial"
+    };
     report.notes = res.failed.iter().take(50).cloned().collect();
     journal.finish_operation(op, status, res.bytes, res.removed, Some(&report.to_json()))?;
     Ok((op, plan, Some(res)))

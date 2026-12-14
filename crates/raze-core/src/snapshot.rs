@@ -81,7 +81,10 @@ impl Delta {
                 let same_domain_family = matches!(
                     (r.domain, c.domain),
                     (Domain::Folder, Domain::File | Domain::Folder)
-                        | (Domain::RegistryKey, Domain::RegistryKey | Domain::RegistryValue)
+                        | (
+                            Domain::RegistryKey,
+                            Domain::RegistryKey | Domain::RegistryValue
+                        )
                 );
                 same_domain_family
                     && (c.path.starts_with(&format!("{}\\", r.path))
@@ -127,7 +130,11 @@ pub fn diff(before: &Snapshot, after: &Snapshot) -> Delta {
     let mut changes = Vec::new();
 
     diff_map(&before.files, &after.files, |path, kind, meta| {
-        let domain = if meta.is_dir { Domain::Folder } else { Domain::File };
+        let domain = if meta.is_dir {
+            Domain::Folder
+        } else {
+            Domain::File
+        };
         // A folder whose mtime moved because a child changed is not itself a change.
         if kind == ChangeKind::Modified && meta.is_dir {
             return;
@@ -227,10 +234,18 @@ mod tests {
     use super::*;
 
     fn file(size: u64) -> FileMeta {
-        FileMeta { size, modified: 1, is_dir: false }
+        FileMeta {
+            size,
+            modified: 1,
+            is_dir: false,
+        }
     }
     fn dir() -> FileMeta {
-        FileMeta { size: 0, modified: 1, is_dir: true }
+        FileMeta {
+            size: 0,
+            modified: 1,
+            is_dir: true,
+        }
     }
 
     #[test]
@@ -239,17 +254,33 @@ mod tests {
         before.files.insert(r"c:\program files".into(), dir());
         before.files.insert(r"c:\keep.txt".into(), file(1));
         before.files.insert(r"c:\gone.txt".into(), file(1));
-        before.registry.insert(r"hklm\software\old".into(), BTreeMap::from([("a".into(), "1".into())]));
+        before.registry.insert(
+            r"hklm\software\old".into(),
+            BTreeMap::from([("a".into(), "1".into())]),
+        );
 
         let mut after = before.clone();
         after.files.remove(r"c:\gone.txt");
         after.files.insert(r"c:\keep.txt".into(), file(2));
         after.files.insert(r"c:\program files\foo".into(), dir());
-        after.files.insert(r"c:\program files\foo\foo.exe".into(), file(10));
-        after.files.insert(r"c:\users\u\appdata\local\temp\x.tmp".into(), file(1));
-        after.registry.insert(r"hklm\software\foo".into(), BTreeMap::from([("path".into(), "c:\\foo".into())]));
-        after.registry.get_mut(r"hklm\software\old").unwrap().insert("b".into(), "2".into());
-        after.services.insert("foosvc".into(), r"c:\program files\foo\svc.exe".into());
+        after
+            .files
+            .insert(r"c:\program files\foo\foo.exe".into(), file(10));
+        after
+            .files
+            .insert(r"c:\users\u\appdata\local\temp\x.tmp".into(), file(1));
+        after.registry.insert(
+            r"hklm\software\foo".into(),
+            BTreeMap::from([("path".into(), "c:\\foo".into())]),
+        );
+        after
+            .registry
+            .get_mut(r"hklm\software\old")
+            .unwrap()
+            .insert("b".into(), "2".into());
+        after
+            .services
+            .insert("foosvc".into(), r"c:\program files\foo\svc.exe".into());
 
         let d = diff(&before, &after);
         assert_eq!(d.count(ChangeKind::Removed), 1);

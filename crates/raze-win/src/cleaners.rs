@@ -46,24 +46,151 @@ pub struct Result {
 
 /// The catalogue. Order is the display order.
 pub const TARGETS: &[Target] = &[
-    Target { id: "user-temp", group: Group::Junk, label: "Your temp folder", detail: "Files programs left in %TEMP%. Items in use are skipped.", opt_in: false, needs_admin: false },
-    Target { id: "windows-temp", group: Group::Junk, label: "Windows temp folder", detail: "C:\\Windows\\Temp.", opt_in: false, needs_admin: true },
-    Target { id: "crash-dumps", group: Group::Junk, label: "Crash dumps", detail: "Memory dumps from crashed programs.", opt_in: false, needs_admin: false },
-    Target { id: "error-reports", group: Group::Junk, label: "Windows error reports", detail: "Queued and archived WER reports.", opt_in: false, needs_admin: false },
-    Target { id: "thumbnail-cache", group: Group::Junk, label: "Thumbnail cache", detail: "Rebuilt automatically. Explorer may hold some files open.", opt_in: false, needs_admin: false },
-    Target { id: "installer-leftovers", group: Group::Junk, label: "Installer leftovers", detail: "Downloaded installer caches in %LOCALAPPDATA%\\Package Cache older than 30 days.", opt_in: true, needs_admin: false },
-    Target { id: "delivery-optimization", group: Group::Junk, label: "Delivery Optimization cache", detail: "Windows Update peer cache.", opt_in: false, needs_admin: true },
-    Target { id: "chromium-cache", group: Group::Browser, label: "Chrome, Edge, Brave, Vivaldi, Opera: cache", detail: "Page, code and GPU caches. Close the browser first.", opt_in: false, needs_admin: false },
-    Target { id: "firefox-cache", group: Group::Browser, label: "Firefox: cache", detail: "cache2 for every profile.", opt_in: false, needs_admin: false },
-    Target { id: "chromium-cookies", group: Group::Browser, label: "Chromium browsers: cookies", detail: "Signs you out of every site.", opt_in: true, needs_admin: false },
-    Target { id: "chromium-history", group: Group::Browser, label: "Chromium browsers: history", detail: "Browsing and download history.", opt_in: true, needs_admin: false },
-    Target { id: "firefox-cookies", group: Group::Browser, label: "Firefox: cookies", detail: "Signs you out of every site.", opt_in: true, needs_admin: false },
-    Target { id: "firefox-history", group: Group::Browser, label: "Firefox: history", detail: "places.sqlite also holds bookmarks; Firefox restores them from its backups.", opt_in: true, needs_admin: false },
-    Target { id: "recent-docs", group: Group::Privacy, label: "Recent items", detail: "Shortcuts in the Recent folder and Explorer's RecentDocs list.", opt_in: false, needs_admin: false },
-    Target { id: "jump-lists", group: Group::Privacy, label: "Jump lists", detail: "Recent and pinned items on taskbar jump lists (pins are lost too).", opt_in: true, needs_admin: false },
-    Target { id: "run-history", group: Group::Privacy, label: "Run dialog and Explorer address history", detail: "RunMRU and TypedPaths.", opt_in: false, needs_admin: false },
-    Target { id: "prefetch", group: Group::Privacy, label: "Prefetch", detail: "Records of which programs ran. Windows rebuilds it; the next boot is slightly slower.", opt_in: true, needs_admin: true },
-    Target { id: "event-logs", group: Group::Privacy, label: "Event logs", detail: "Clears Application, System and Setup logs. Security needs a deliberate choice.", opt_in: true, needs_admin: true },
+    Target {
+        id: "user-temp",
+        group: Group::Junk,
+        label: "Your temp folder",
+        detail: "Files programs left in %TEMP%. Items in use are skipped.",
+        opt_in: false,
+        needs_admin: false,
+    },
+    Target {
+        id: "windows-temp",
+        group: Group::Junk,
+        label: "Windows temp folder",
+        detail: "C:\\Windows\\Temp.",
+        opt_in: false,
+        needs_admin: true,
+    },
+    Target {
+        id: "crash-dumps",
+        group: Group::Junk,
+        label: "Crash dumps",
+        detail: "Memory dumps from crashed programs.",
+        opt_in: false,
+        needs_admin: false,
+    },
+    Target {
+        id: "error-reports",
+        group: Group::Junk,
+        label: "Windows error reports",
+        detail: "Queued and archived WER reports.",
+        opt_in: false,
+        needs_admin: false,
+    },
+    Target {
+        id: "thumbnail-cache",
+        group: Group::Junk,
+        label: "Thumbnail cache",
+        detail: "Rebuilt automatically. Explorer may hold some files open.",
+        opt_in: false,
+        needs_admin: false,
+    },
+    Target {
+        id: "installer-leftovers",
+        group: Group::Junk,
+        label: "Installer leftovers",
+        detail: "Downloaded installer caches in %LOCALAPPDATA%\\Package Cache older than 30 days.",
+        opt_in: true,
+        needs_admin: false,
+    },
+    Target {
+        id: "delivery-optimization",
+        group: Group::Junk,
+        label: "Delivery Optimization cache",
+        detail: "Windows Update peer cache.",
+        opt_in: false,
+        needs_admin: true,
+    },
+    Target {
+        id: "chromium-cache",
+        group: Group::Browser,
+        label: "Chrome, Edge, Brave, Vivaldi, Opera: cache",
+        detail: "Page, code and GPU caches. Close the browser first.",
+        opt_in: false,
+        needs_admin: false,
+    },
+    Target {
+        id: "firefox-cache",
+        group: Group::Browser,
+        label: "Firefox: cache",
+        detail: "cache2 for every profile.",
+        opt_in: false,
+        needs_admin: false,
+    },
+    Target {
+        id: "chromium-cookies",
+        group: Group::Browser,
+        label: "Chromium browsers: cookies",
+        detail: "Signs you out of every site.",
+        opt_in: true,
+        needs_admin: false,
+    },
+    Target {
+        id: "chromium-history",
+        group: Group::Browser,
+        label: "Chromium browsers: history",
+        detail: "Browsing and download history.",
+        opt_in: true,
+        needs_admin: false,
+    },
+    Target {
+        id: "firefox-cookies",
+        group: Group::Browser,
+        label: "Firefox: cookies",
+        detail: "Signs you out of every site.",
+        opt_in: true,
+        needs_admin: false,
+    },
+    Target {
+        id: "firefox-history",
+        group: Group::Browser,
+        label: "Firefox: history",
+        detail: "places.sqlite also holds bookmarks; Firefox restores them from its backups.",
+        opt_in: true,
+        needs_admin: false,
+    },
+    Target {
+        id: "recent-docs",
+        group: Group::Privacy,
+        label: "Recent items",
+        detail: "Shortcuts in the Recent folder and Explorer's RecentDocs list.",
+        opt_in: false,
+        needs_admin: false,
+    },
+    Target {
+        id: "jump-lists",
+        group: Group::Privacy,
+        label: "Jump lists",
+        detail: "Recent and pinned items on taskbar jump lists (pins are lost too).",
+        opt_in: true,
+        needs_admin: false,
+    },
+    Target {
+        id: "run-history",
+        group: Group::Privacy,
+        label: "Run dialog and Explorer address history",
+        detail: "RunMRU and TypedPaths.",
+        opt_in: false,
+        needs_admin: false,
+    },
+    Target {
+        id: "prefetch",
+        group: Group::Privacy,
+        label: "Prefetch",
+        detail:
+            "Records of which programs ran. Windows rebuilds it; the next boot is slightly slower.",
+        opt_in: true,
+        needs_admin: true,
+    },
+    Target {
+        id: "event-logs",
+        group: Group::Privacy,
+        label: "Event logs",
+        detail: "Clears Application, System and Setup logs. Security needs a deliberate choice.",
+        opt_in: true,
+        needs_admin: true,
+    },
 ];
 
 pub fn target(id: &str) -> Option<&'static Target> {
@@ -100,7 +227,10 @@ fn chromium_profiles() -> Vec<PathBuf> {
         }
     }
     if let Some(r) = roaming() {
-        for opera in [r"Opera Software\Opera Stable", r"Opera Software\Opera GX Stable"] {
+        for opera in [
+            r"Opera Software\Opera Stable",
+            r"Opera Software\Opera GX Stable",
+        ] {
             if r.join(opera).is_dir() {
                 out.push(r.join(opera));
             }
@@ -227,7 +357,9 @@ fn paths_for(id: &str) -> Vec<PathBuf> {
 /// Registry keys a privacy target clears: every value (and subkey) inside them.
 fn registry_for(id: &str) -> Vec<&'static str> {
     match id {
-        "recent-docs" => vec![r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\RecentDocs"],
+        "recent-docs" => {
+            vec![r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\RecentDocs"]
+        }
         "run-history" => vec![
             r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\RunMRU",
             r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\TypedPaths",
@@ -263,16 +395,31 @@ pub fn plan(ids: &[&str]) -> Vec<PlannedItem> {
         for key in registry_for(t.id) {
             if let Ok(k) = reg::open(key) {
                 for (name, _) in reg::values(&k) {
-                    out.push(PlannedItem { target: t.id, path: key.to_string(), size_bytes: 0, value: Some(name) });
+                    out.push(PlannedItem {
+                        target: t.id,
+                        path: key.to_string(),
+                        size_bytes: 0,
+                        value: Some(name),
+                    });
                 }
                 for sub in k.enum_keys().filter_map(|r| r.ok()) {
-                    out.push(PlannedItem { target: t.id, path: format!(r"{key}\{sub}"), size_bytes: 0, value: None });
+                    out.push(PlannedItem {
+                        target: t.id,
+                        path: format!(r"{key}\{sub}"),
+                        size_bytes: 0,
+                        value: None,
+                    });
                 }
             }
         }
         if t.id == "event-logs" {
             for log in EVENT_LOGS {
-                out.push(PlannedItem { target: t.id, path: format!("eventlog:{log}"), size_bytes: 0, value: None });
+                out.push(PlannedItem {
+                    target: t.id,
+                    path: format!("eventlog:{log}"),
+                    size_bytes: 0,
+                    value: None,
+                });
             }
         }
     }
@@ -281,11 +428,19 @@ pub fn plan(ids: &[&str]) -> Vec<PlannedItem> {
 
 /// Remove exactly the planned items. Locked files are skipped and reported, never forced.
 pub fn execute(items: &[PlannedItem]) -> Result {
-    let mut r = Result { removed: 0, bytes: 0, failed: Vec::new() };
+    let mut r = Result {
+        removed: 0,
+        bytes: 0,
+        failed: Vec::new(),
+    };
     for it in items {
         let outcome: std::io::Result<()> = if let Some(log) = it.path.strip_prefix("eventlog:") {
             sys::run_capture("wevtutil.exe", &["cl", log]).and_then(|(ok, out)| {
-                if ok { Ok(()) } else { Err(std::io::Error::other(out.trim().to_string())) }
+                if ok {
+                    Ok(())
+                } else {
+                    Err(std::io::Error::other(out.trim().to_string()))
+                }
             })
         } else if it.path.starts_with("HKCU\\") || it.path.starts_with("HKLM\\") {
             match &it.value {
@@ -294,7 +449,11 @@ pub fn execute(items: &[PlannedItem]) -> Result {
             }
         } else {
             let p = Path::new(&it.path);
-            if p.is_dir() { std::fs::remove_dir_all(p) } else { std::fs::remove_file(p) }
+            if p.is_dir() {
+                std::fs::remove_dir_all(p)
+            } else {
+                std::fs::remove_file(p)
+            }
         };
         match outcome {
             Ok(()) => {
@@ -336,7 +495,9 @@ mod tests {
     #[test]
     fn plan_only_lists_requested_targets() {
         let p = plan(&["thumbnail-cache", "recent-docs"]);
-        assert!(p.iter().all(|i| i.target == "thumbnail-cache" || i.target == "recent-docs"));
+        assert!(p
+            .iter()
+            .all(|i| i.target == "thumbnail-cache" || i.target == "recent-docs"));
     }
 
     #[test]
@@ -344,7 +505,12 @@ mod tests {
         let m = raze_testkit::FakeMachine::new();
         let a = m.file("junk/a.tmp", 10);
         let b = m.file("junk/b.tmp", 20);
-        let items = vec![PlannedItem { target: "user-temp", path: a.to_string_lossy().into(), size_bytes: 10, value: None }];
+        let items = vec![PlannedItem {
+            target: "user-temp",
+            path: a.to_string_lossy().into(),
+            size_bytes: 10,
+            value: None,
+        }];
         let r = execute(&items);
         assert_eq!((r.removed, r.bytes), (1, 10));
         assert!(!a.exists() && b.exists());
