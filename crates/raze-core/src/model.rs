@@ -76,6 +76,10 @@ pub struct InstalledApp {
     pub system_component: bool,
     /// SID or user name when the app is installed for a single user.
     pub user_scope: Option<String>,
+    /// A package manager that also tracks this app (WinGet, Chocolatey, Scoop). Uninstalling
+    /// through it keeps the manager's own database consistent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub managed_by: Option<Source>,
 }
 
 impl InstalledApp {

@@ -1,1 +1,17 @@
-//! placeholder
+//! Raze's Windows layer: everything that touches the registry, the filesystem layout,
+//! services, scheduled tasks, package managers and privileges.
+#![cfg(windows)]
+
+pub mod adapters;
+pub mod apps;
+pub mod cleaners;
+pub mod leftovers;
+pub mod quarantine;
+pub mod reg;
+pub mod restore;
+pub mod services;
+pub mod startup;
+pub mod sys;
+pub mod tasks;
+pub mod trace;
+pub mod uninstall;

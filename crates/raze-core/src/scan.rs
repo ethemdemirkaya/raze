@@ -235,6 +235,7 @@ mod tests {
             icon_path: None,
             system_component: false,
             user_scope: None,
+            managed_by: None,
         }
     }
 

@@ -1,0 +1,164 @@
+//! Process, environment and privilege helpers.
+
+use std::os::windows::process::CommandExt;
+use std::path::PathBuf;
+use std::process::{Command, Output};
+
+/// Do not flash a console window when a GUI front end shells out.
+pub const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+pub fn env(name: &str) -> Option<String> {
+    std::env::var(name).ok().filter(|s| !s.is_empty())
+}
+
+pub fn env_path(name: &str) -> Option<PathBuf> {
+    env(name).map(PathBuf::from)
+}
+
+/// Expand `%VAR%` references. Unknown variables are left as-is.
+pub fn expand_env(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut rest = s;
+    while let Some(start) = rest.find('%') {
+        out.push_str(&rest[..start]);
+        let after = &rest[start + 1..];
+        match after.find('%') {
+            Some(end) => {
+                let name = &after[..end];
+                match env(name) {
+                    Some(v) if !name.is_empty() => out.push_str(&v),
+                    _ => {
+                        out.push('%');
+                        out.push_str(name);
+                        out.push('%');
+                    }
+                }
+                rest = &after[end + 1..];
+            }
+            None => {
+                out.push_str(&rest[start..]);
+                rest = "";
+            }
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+/// Run a tool hidden and capture its output. Output is decoded as UTF-8, falling back to lossy.
+pub fn run_capture(program: &str, args: &[&str]) -> std::io::Result<(bool, String)> {
+    let out: Output = Command::new(program)
+        .args(args)
+        .creation_flags(CREATE_NO_WINDOW)
+        .output()?;
+    let mut text = String::from_utf8_lossy(&out.stdout).into_owned();
+    if !out.status.success() {
+        text.push_str(&String::from_utf8_lossy(&out.stderr));
+    }
+    Ok((out.status.success(), text))
+}
+
+pub fn powershell(script: &str) -> std::io::Result<(bool, String)> {
+    run_capture(
+        "powershell.exe",
+        &[
+            "-NoProfile",
+            "-NonInteractive",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-Command",
+            &format!("[Console]::OutputEncoding=[Text.Encoding]::UTF8; {script}"),
+        ],
+    )
+}
+
+pub fn is_elevated() -> bool {
+    // SAFETY: no arguments; returns a BOOL.
+    unsafe { windows::Win32::UI::Shell::IsUserAnAdmin().as_bool() }
+}
+
+/// Relaunch the current executable elevated through UAC with the given arguments.
+pub fn relaunch_elevated(args: &str) -> std::io::Result<()> {
+    use windows::core::{HSTRING, PCWSTR};
+    use windows::Win32::UI::Shell::ShellExecuteW;
+    use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+
+    let exe = std::env::current_exe()?;
+    let exe = HSTRING::from(exe.as_os_str());
+    let params = HSTRING::from(args);
+    let verb = HSTRING::from("runas");
+    // SAFETY: all strings are valid, NUL-terminated HSTRINGs that outlive the call.
+    let r = unsafe {
+        ShellExecuteW(None, &verb, &exe, &params, PCWSTR::null(), SW_SHOWNORMAL)
+    };
+    if r.0 as isize <= 32 {
+        return Err(std::io::Error::other("elevation was cancelled or failed"));
+    }
+    Ok(())
+}
+
+/// Ask Windows to delete a file at the next reboot (needs administrator rights).
+pub fn delete_on_reboot(path: &std::path::Path) -> std::io::Result<()> {
+    use windows::core::{HSTRING, PCWSTR};
+    use windows::Win32::Storage::FileSystem::{MoveFileExW, MOVEFILE_DELAY_UNTIL_REBOOT};
+    let p = HSTRING::from(path.as_os_str());
+    // SAFETY: valid string; NULL destination means delete.
+    unsafe { MoveFileExW(&p, PCWSTR::null(), MOVEFILE_DELAY_UNTIL_REBOOT) }
+        .map_err(|e| std::io::Error::other(e.to_string()))
+}
+
+/// Take ownership of a locked or TrustedInstaller-owned path and grant Administrators full
+/// control, so it can be removed. Needs elevation.
+pub fn take_ownership(path: &std::path::Path, recursive: bool) -> std::io::Result<()> {
+    let p = path.to_string_lossy().to_string();
+    let mut args = vec!["/F", p.as_str(), "/A"];
+    if recursive {
+        args.extend(["/R", "/D", "Y"]);
+    }
+    let (ok, out) = run_capture("takeown.exe", &args)?;
+    if !ok {
+        return Err(std::io::Error::other(out));
+    }
+    // S-1-5-32-544 is BUILTIN\Administrators, which avoids localised group names.
+    let mut args = vec![p.as_str(), "/grant", "*S-1-5-32-544:F"];
+    if recursive {
+        args.extend(["/T", "/C"]);
+    }
+    let (ok, out) = run_capture("icacls.exe", &args)?;
+    if !ok {
+        return Err(std::io::Error::other(out));
+    }
+    Ok(())
+}
+
+/// Where Raze keeps its own data. Portable mode (a `raze.portable` file next to the executable)
+/// keeps everything next to the executable instead of in `%LOCALAPPDATA%`.
+pub fn data_dir() -> PathBuf {
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(dir) = exe.parent() {
+            if dir.join("raze.portable").exists() {
+                return dir.join("raze-data");
+            }
+        }
+    }
+    env_path("LOCALAPPDATA")
+        .unwrap_or_else(std::env::temp_dir)
+        .join("Raze")
+}
+
+pub fn is_portable() -> bool {
+    data_dir().ends_with("raze-data")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn expands_known_and_keeps_unknown() {
+        std::env::set_var("RAZE_TEST_VAR", r"C:\x");
+        assert_eq!(expand_env(r"%RAZE_TEST_VAR%\y"), r"C:\x\y");
+        assert_eq!(expand_env(r"%NOPE_NOT_SET%\y"), r"%NOPE_NOT_SET%\y");
+        assert_eq!(expand_env("100%"), "100%");
+    }
+}
