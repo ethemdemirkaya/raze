@@ -1,13 +1,14 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { ask, open } from "@tauri-apps/plugin-dialog";
-import { Crosshair, Eraser, Files, Flame, Hammer, Radar, Undo2 } from "lucide-react";
-import { api, bytes, errorText, type Change, type DuplicateGroup, type InstalledApp, type Leftover, type TraceSummary } from "../api";
+import { ask, open, save } from "@tauri-apps/plugin-dialog";
+import { listen } from "@tauri-apps/api/event";
+import { Crosshair, Download, Eraser, Files, Flame, Hammer, MousePointerClick, Puzzle, Radar, Trash2, Undo2, Upload } from "lucide-react";
+import { api, bytes, errorText, type BrowserExtension, type Change, type DuplicateGroup, type InstallLog, type InstalledApp, type LiveBatch, type Leftover, type TraceSummary } from "../api";
 import { AppIcon, Banner, Spinner } from "../components";
 import { useT } from "../i18n";
 
 type Review = (app: InstalledApp, items: Leftover[], kind: string) => void;
 
-type ToolId = "hunter" | "forced" | "trace" | "shred" | "wipe" | "dupes";
+type ToolId = "hunter" | "forced" | "trace" | "extensions" | "shred" | "wipe" | "dupes";
 
 export function ToolsView({ icons, onUninstall, onReview, toast }: {
   icons: Record<string, string>;
@@ -16,11 +17,12 @@ export function ToolsView({ icons, onUninstall, onReview, toast }: {
   toast: (msg: string) => void;
 }) {
   const { t } = useT();
-  const [active, setActive] = useState<ToolId>("hunter");
+  const [active, setActive] = useState<ToolId>(() => (new URLSearchParams(location.search).get("tool") as ToolId) || "hunter");
   const tools: { id: ToolId; icon: ReactNode; title: string; desc: string; body: ReactNode }[] = [
     { id: "hunter", icon: <Crosshair />, title: t("tools.hunter"), desc: t("tools.hunterD"), body: <Hunter icons={icons} onUninstall={onUninstall} /> },
     { id: "forced", icon: <Hammer />, title: t("tools.forced"), desc: t("tools.forcedD"), body: <Forced onReview={onReview} /> },
     { id: "trace", icon: <Radar />, title: t("tools.trace"), desc: t("tools.traceD"), body: <Trace onReview={onReview} /> },
+    { id: "extensions", icon: <Puzzle />, title: t("tools.ext"), desc: t("tools.extD"), body: <Extensions toast={toast} /> },
     { id: "shred", icon: <Flame />, title: t("tools.shred"), desc: t("tools.shredD"), body: <Shredder toast={toast} /> },
     { id: "wipe", icon: <Eraser />, title: t("clean.wipe"), desc: t("clean.wipeD"), body: <Wipe toast={toast} /> },
     { id: "dupes", icon: <Files />, title: t("tools.dupes"), desc: t("tools.dupesD"), body: <Dupes /> },
@@ -97,15 +99,37 @@ function Hunter({ icons, onUninstall }: { icons: Record<string, string>; onUnins
   const { t } = useT();
   const [path, setPath] = useState("");
   const [hit, setHit] = useState<InstalledApp | null | undefined>(undefined);
+  const [aiming, setAiming] = useState(false);
   const find = async (p: string) => setHit(await api.hunt(p));
+
+  async function aim() {
+    setAiming(true);
+    setHit(undefined);
+    try {
+      const [exe, owner] = await api.huntWindow();
+      if (exe) {
+        setPath(exe);
+        setHit(owner);
+      }
+    } finally {
+      setAiming(false);
+    }
+  }
 
   return (
     <>
+      <div className="aim">
+        <button className="btn primary lg" disabled={aiming} onClick={aim}>
+          {aiming ? <Spinner /> : <MousePointerClick size={16} />} {aiming ? t("tools.aiming") : t("tools.aim")}
+        </button>
+        <span className="muted">{aiming ? t("tools.aimingD") : t("tools.aimD")}</span>
+      </div>
+      <div className="or"><span>{t("tools.or")}</span></div>
       <div className="row-flex">
-        <input className="input grow mono" placeholder="C:\…\program.exe" value={path} onChange={(e) => setPath(e.target.value)}
+        <input className="input grow mono" placeholder={"C:\\…\\program.exe"} value={path} onChange={(e) => setPath(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && find(path)} aria-label={t("tools.hunter")} />
         <button className="btn" onClick={async () => { const p = await open({ multiple: false }); if (typeof p === "string") { setPath(p); find(p); } }}>{t("tools.browse")}</button>
-        <button className="btn primary" disabled={!path} onClick={() => find(path)}>{t("tools.identify")}</button>
+        <button className="btn" disabled={!path} onClick={() => find(path)}>{t("tools.identify")}</button>
       </div>
       {hit === null && <Banner kind="info">{t("tools.noOwner")}</Banner>}
       {hit && (
@@ -157,42 +181,51 @@ function Forced({ onReview }: { onReview: Review }) {
 }
 
 function Trace({ onReview }: { onReview: Review }) {
-  const { t } = useT();
+  const { t, lang } = useT();
   const [traces, setTraces] = useState<TraceSummary[]>([]);
+  const [library, setLibrary] = useState<InstallLog[]>([]);
   const [label, setLabel] = useState("");
   const [installer, setInstaller] = useState<string | null>(null);
   const [pending, setPending] = useState<number | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [roots, setRoots] = useState<Change[] | null>(null);
+  const [busy, setBusy] = useState<"begin" | "finish" | null>(null);
+  const [result, setResult] = useState<{ roots: Change[]; linked: string | null } | null>(null);
+  const [live, setLive] = useState<{ total: number; events: [string, string][] }>({ total: 0, events: [] });
   const [error, setError] = useState<string | null>(null);
-  const reload = () => api.traces().then(setTraces);
+  const reload = () => { api.traces().then(setTraces); api.libraryList().then(setLibrary); };
 
   useEffect(() => { api.tracePending().then(setPending); reload(); }, []);
+  useEffect(() => {
+    if (pending == null) return;
+    const un = listen<LiveBatch>("trace-live", (e) =>
+      setLive((prev) => ({ total: e.payload.total, events: [...prev.events, ...e.payload.events].slice(-60) })));
+    return () => { un.then((f) => f()); };
+  }, [pending]);
 
   async function begin() {
-    setBusy(true);
+    setBusy("begin");
     setError(null);
-    setRoots(null);
+    setResult(null);
+    setLive({ total: 0, events: [] });
     try {
-      setPending(await api.traceBegin(label || "Kurulum", installer ?? undefined));
+      setPending(await api.traceBegin(label || (lang === "tr" ? "Kurulum" : "Install"), installer ?? undefined));
     } catch (e) {
       setError(errorText(e));
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   }
 
   async function finish() {
-    setBusy(true);
+    setBusy("finish");
     try {
-      const [, r] = await api.traceFinish();
-      setRoots(r);
+      const [, roots, linked] = await api.traceFinish();
+      setResult({ roots, linked });
       setPending(null);
       reload();
     } catch (e) {
       setError(errorText(e));
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   }
 
@@ -203,6 +236,22 @@ function Trace({ onReview }: { onReview: Review }) {
       uninstall_command: null, quiet_uninstall_command: null, size_bytes: null, arch: "any",
       source: { kind: "registry", hive: "HKLM", view: "any", key: "" }, icon_path: null, system_component: false, user_scope: null,
     }, items, "rollback");
+  }
+
+  async function exportLog(tr: TraceSummary) {
+    const path = await save({ defaultPath: `${tr.label.replace(/[\\/:*?"<>|]/g, "_")}.raze-log.json`, filters: [{ name: "Raze install log", extensions: ["json"] }] });
+    if (path) await api.traceExport(tr.id, tr.label, path).catch((e) => setError(errorText(e)));
+  }
+
+  async function importLog() {
+    const p = await open({ multiple: false, filters: [{ name: "Raze install log", extensions: ["json"] }] });
+    if (typeof p !== "string") return;
+    try {
+      await api.libraryImport(p);
+      reload();
+    } catch (e) {
+      setError(errorText(e));
+    }
   }
 
   return (
@@ -216,31 +265,116 @@ function Trace({ onReview }: { onReview: Review }) {
               const p = await open({ multiple: false, filters: [{ name: "Installer", extensions: ["exe", "msi", "msix", "appx"] }] });
               if (typeof p === "string") { setInstaller(p); if (!label) setLabel(p.split(/[\\/]/).pop() ?? p); }
             }}>{t("tools.traceChoose")}</button>
-            <button className="btn primary" disabled={busy} onClick={begin}>{busy ? <Spinner /> : null} {t("tools.traceStart")}</button>
+            <button className="btn primary" disabled={busy != null} onClick={begin}>{busy === "begin" ? <Spinner /> : <Radar size={15} />} {busy === "begin" ? t("tools.snapshotting") : t("tools.traceStart")}</button>
           </div>
           {installer && <div className="mono muted">{installer}</div>}
-          <div className="faint" style={{ fontSize: 12 }}>{t("tools.traceNote")}</div>
+          <p className="footnote">{t("tools.traceNote")}</p>
         </>
       ) : (
-        <div className="row-flex">
-          <Spinner />
-          <span className="grow">{t("tools.tracing", { id: pending })}</span>
-          <button className="btn primary" disabled={busy} onClick={finish}>{busy ? <Spinner /> : null} {t("tools.traceDone")}</button>
+        <div className="live">
+          <div className="row-flex">
+            <span className="live-dot" aria-hidden="true" />
+            <span className="grow">{t("tools.tracing", { id: pending })}</span>
+            <span className="num muted">{t("tools.liveCount", { n: live.total.toLocaleString(lang) })}</span>
+            <button className="btn primary" disabled={busy != null} onClick={finish}>{busy === "finish" ? <Spinner /> : null} {t("tools.traceDone")}</button>
+          </div>
+          <ol className="live-feed mono" aria-live="polite">
+            {live.events.length === 0 && <li className="faint">{t("tools.liveWaiting")}</li>}
+            {live.events.slice().reverse().map(([kind, path], i) => (
+              <li key={i}><span className={`live-kind ${kind}`}>{t(`tools.live.${kind}` as "tools.live.added")}</span>{path}</li>
+            ))}
+          </ol>
         </div>
       )}
-      {roots && <Banner kind="ok">{t("tools.traceRecorded", { n: roots.length })}</Banner>}
+      {result && (
+        <Banner kind="ok">
+          {t("tools.traceRecorded", { n: result.roots.length })}
+          {result.linked ? ` ${t("tools.linked", { name: result.linked })}` : ""}
+        </Banner>
+      )}
+
       {traces.length > 0 && (
         <div>
           <div className="section-title">{t("tools.traces")}</div>
-          {traces.map((tr) => (
-            <div key={tr.id} className="row-flex" style={{ padding: "6px 0", borderTop: "1px solid var(--line)" }}>
-              <b className="grow trunc">{tr.label}</b>
-              <span className="muted num">{t("tools.changes", { n: tr.changes })}</span>
-              <button className="btn sm" disabled={!tr.finished_at} onClick={() => rollback(tr)}><Undo2 size={13} /> {t("tools.rollback")}</button>
-            </div>
-          ))}
+          <ul className="rows">
+            {traces.map((tr) => (
+              <li key={tr.id}><div className="row-item">
+                <span className="grow"><span className="row-title">{tr.label}</span><span className="row-sub num">{t("tools.changes", { n: tr.changes.toLocaleString(lang) })}{tr.app_id ? ` · ${t("tools.linkedShort")}` : ""}</span></span>
+                <button className="btn sm ghost" disabled={!tr.finished_at} onClick={() => exportLog(tr)} title={t("tools.exportLog")}><Download size={14} /> {t("tools.exportLog")}</button>
+                <button className="btn sm" disabled={!tr.finished_at} onClick={() => rollback(tr)}><Undo2 size={13} /> {t("tools.rollback")}</button>
+              </div></li>
+            ))}
+          </ul>
         </div>
       )}
+
+      <div>
+        <div className="row-flex">
+          <div className="section-title grow">{t("tools.library")}</div>
+          <button className="btn sm" onClick={importLog}><Upload size={14} /> {t("tools.importLog")}</button>
+        </div>
+        <p className="footnote" style={{ marginBottom: 8 }}>{t("tools.libraryD")}</p>
+        {library.length > 0 && (
+          <ul className="rows">
+            {library.map((l) => (
+              <li key={l.app_name}><div className="row-item">
+                <span className="grow"><span className="row-title">{l.app_name}</span><span className="row-sub num">{t("tools.changes", { n: l.items.length })} · {l.created}</span></span>
+                <button className="btn sm ghost icon-only" aria-label={t("tools.remove")} onClick={() => api.libraryRemove(l.app_name).then(reload)}><Trash2 size={15} /></button>
+              </div></li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </>
+  );
+}
+
+function Extensions({ toast }: { toast: (msg: string) => void }) {
+  const { t } = useT();
+  const [list, setList] = useState<BrowserExtension[] | null>(null);
+  const [q, setQ] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const reload = () => api.extensionsList().then(setList).catch((e) => setError(errorText(e)));
+  useEffect(() => { reload(); }, []);
+
+  async function remove(e: BrowserExtension) {
+    if (!(await ask(t("tools.extAsk", { name: e.name, browser: e.browser }), { title: "Raze", kind: "warning" }))) return;
+    setError(null);
+    try {
+      await api.extensionRemove(e);
+      toast(t("tools.extRemoved", { name: e.name }));
+      reload();
+    } catch (err) {
+      const msg = errorText(err);
+      setError(msg.startsWith("close ") ? t("tools.extClose", { browser: e.browser }) : msg);
+    }
+  }
+
+  const needle = q.trim().toLowerCase();
+  const shown = (list ?? []).filter((e) => !needle || e.name.toLowerCase().includes(needle) || e.browser.toLowerCase().includes(needle));
+  const browsers = [...new Set(shown.map((e) => e.browser))];
+
+  return (
+    <>
+      {error && <Banner kind="error">{error}</Banner>}
+      <input className="input" placeholder={t("tools.extSearch")} value={q} onChange={(e) => setQ(e.target.value)} aria-label={t("tools.extSearch")} />
+      {list === null ? <Spinner /> : !shown.length ? <p className="footnote">{t("tools.extNone")}</p> : browsers.map((b) => (
+        <div key={b}>
+          <div className="section-title">{b}</div>
+          <ul className="rows">
+            {shown.filter((e) => e.browser === b).map((e) => (
+              <li key={e.browser + e.profile_dir + e.id}><div className="row-item" data-off={!e.enabled || undefined}>
+                <span className="grow">
+                  <span className="row-title">{e.name}{!e.enabled && <span className="badge">{t("tools.extOff")}</span>}</span>
+                  <span className="row-sub">{e.profile} · {e.version} · {t("tools.extPerms", { n: e.permissions })}</span>
+                </span>
+                <button className="btn sm ghost danger-text" onClick={() => remove(e)}><Trash2 size={14} /> {t("tools.remove")}</button>
+              </div></li>
+            ))}
+          </ul>
+        </div>
+      ))}
+      <p className="footnote">{t("tools.extNote")}</p>
     </>
   );
 }

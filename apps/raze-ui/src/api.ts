@@ -134,6 +134,31 @@ export interface Change {
   value: string | null;
 }
 
+export interface Settings {
+  default_depth: Depth;
+  backup_retention_days: number;
+  restore_points: boolean;
+  quiet_uninstall: boolean;
+  scan_all_users: boolean;
+}
+
+export interface BrowserExtension {
+  browser: string;
+  process: string;
+  profile: string;
+  profile_dir: string;
+  id: string;
+  name: string;
+  version: string;
+  description: string;
+  permissions: number;
+  path: string;
+  enabled: boolean;
+}
+
+export interface InstallLog { schema: string; app_name: string; publisher?: string; version?: string; created: string; items: unknown[] }
+export interface LiveBatch { total: number; events: [string, string][] }
+
 export interface Backup { operation_id: number; label: string; entries: number; bytes: number; undone: boolean }
 export interface Env { elevated: boolean; portable: boolean; data_dir: string; version: string }
 export interface UninstallOutcome { command: string; exit_code: number | null; entry_removed: boolean; elapsed_ms: number }
@@ -147,6 +172,18 @@ export const api = {
   relaunchElevated: () => invoke<void>("relaunch_elevated"),
   listApps: (includePackages = true, includeSystem = false) =>
     invoke<InstalledApp[]>("list_apps", { includePackages, includeSystem }),
+  settingsGet: () => invoke<Settings>("settings_get"),
+  settingsSet: (settings: Settings) => invoke<void>("settings_set", { settings }),
+  purgeAllBackups: () => invoke<number>("purge_all_backups"),
+  openFolder: (path: string) => invoke<void>("open_folder", { path }),
+  extensionsList: () => invoke<BrowserExtension[]>("extensions_list"),
+  extensionRemove: (ext: BrowserExtension) => invoke<number>("extension_remove", { ext }),
+  huntWindow: () => invoke<[string | null, InstalledApp | null]>("hunt_window"),
+  libraryList: () => invoke<InstallLog[]>("library_list"),
+  libraryImport: (path: string) => invoke<string>("library_import", { path }),
+  libraryRemove: (appName: string) => invoke<void>("library_remove", { appName }),
+  traceExport: (traceId: number, appName: string, path: string) => invoke<void>("trace_export", { traceId, appName, path }),
+  exportApps: (path: string) => invoke<void>("export_apps", { path }),
   appIcons: () => invoke<Record<string, string>>("app_icons"),
   scanLeftovers: (id: string, depth: Depth, allUsers = false) =>
     invoke<Leftover[]>("scan_leftovers", { id, depth, allUsers }),
@@ -160,6 +197,8 @@ export const api = {
     }),
   hunt: (path: string) => invoke<InstalledApp | null>("hunt", { path }),
   cleanScan: () => invoke<TargetSummary[]>("clean_scan"),
+  cleanTargets: () => invoke<CleanTarget[]>("clean_targets"),
+  cleanMeasure: (id: string) => invoke<TargetSummary>("clean_measure", { id }),
   cleanRun: (ids: string[]) => invoke<{ operation_id: number; removed: number; bytes: number; failed: number }>("clean_run", { ids }),
   wipeFreeSpace: (volume: string) => invoke<string>("wipe_free_space", { volume }),
   startupList: () => invoke<Autorun[]>("startup_list"),
@@ -172,7 +211,7 @@ export const api = {
   undo: (id: number) => invoke<[number, string[]]>("undo", { id }),
   purgeBackup: (id: number) => invoke<void>("purge_backup", { id }),
   traceBegin: (label: string, installer?: string) => invoke<number>("trace_begin", { label, installer }),
-  traceFinish: () => invoke<[number, Change[]]>("trace_finish"),
+  traceFinish: () => invoke<[number, Change[], string | null]>("trace_finish"),
   tracePending: () => invoke<number | null>("trace_pending"),
   traces: () => invoke<TraceSummary[]>("traces"),
   rollbackItems: (traceId: number, toSeq?: number) => invoke<Leftover[]>("rollback_items", { traceId, toSeq }),

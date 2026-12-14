@@ -75,14 +75,32 @@ const fixtures: Record<string, unknown> = {
     { id: 2, app_id: null, label: "node-v26.6.0-x64.msi", command: "node.msi", started_at: day(5), finished_at: day(5), changes: 1834 },
   ],
   trace_pending: null,
+  settings_get: { default_depth: "moderate", backup_retention_days: 30, restore_points: true, quiet_uninstall: false, scan_all_users: false },
+  library_list: [{ schema: "raze.trace/1", app_name: "Node.js 26", created: "2026-12-09", items: new Array(1834) }],
+  extensions_list: [
+    ["Brave", "Kişisel", "uBlock Origin", "1.62.0", 9, true],
+    ["Brave", "Kişisel", "React Developer Tools", "8.0.0", 5, true],
+    ["Brave", "İş", "NordVPN proxy protection", "6.5.0", 17, false],
+    ["Chrome", "Kişisel", "Volume Booster", "1.0.7", 9, true],
+    ["Firefox", "default-release", "Dark Reader", "4.9.96", 6, true],
+  ].map(([browser, profile, name, version, permissions, enabled], i) => ({
+    browser, profile, name, version, permissions, enabled, process: "x.exe", profile_dir: "p", id: `id${i}`, description: "", path: "p",
+  })),
 };
 
 export function installMock() {
   const w = window as unknown as { __TAURI_INTERNALS__?: unknown };
   if (w.__TAURI_INTERNALS__) return;
   w.__TAURI_INTERNALS__ = {
-    invoke: async (cmd: string) => {
+    invoke: async (cmd: string, args?: Record<string, unknown>) => {
       await new Promise((r) => setTimeout(r, 60));
+      const scan = fixtures.clean_scan as { target: { id: string } }[];
+      if (cmd === "clean_targets") return scan.map((x) => x.target);
+      if (cmd === "clean_measure") {
+        // The temp folder is the slow one on real machines; keep it slow here too.
+        if (args?.id === "user-temp") await new Promise((r) => setTimeout(r, 60_000));
+        return scan.find((x) => x.target.id === args?.id);
+      }
       if (cmd in fixtures) return fixtures[cmd];
       if (cmd === "uninstall_plan") return { command: "\"C:\\Program Files\\x\\unins000.exe\"", quiet_supported: true };
       return null;

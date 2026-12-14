@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Boxes, Brush, Command, History, Rocket, ShieldCheck, Trash2, Wrench } from "lucide-react";
+import { Boxes, Brush, Command, History, Rocket, Settings as SettingsIcon, ShieldCheck, Trash2, Wrench } from "lucide-react";
 import { api, errorText, type Depth, type Env, type InstalledApp, type Leftover } from "./api";
 import { AppIcon, Banner, Logo } from "./components";
 import { useT, type TKey } from "./i18n";
@@ -7,10 +7,11 @@ import { RemovalSheet } from "./RemovalSheet";
 import { AppsView } from "./views/AppsView";
 import { CleanerView } from "./views/CleanerView";
 import { HistoryView } from "./views/HistoryView";
+import { SettingsView } from "./views/SettingsView";
 import { StartupView } from "./views/StartupView";
 import { ToolsView } from "./views/ToolsView";
 
-type ViewId = "apps" | "cleaner" | "startup" | "tools" | "history";
+type ViewId = "apps" | "cleaner" | "startup" | "tools" | "history" | "settings";
 
 const NAV: { id: ViewId; label: TKey; icon: typeof Boxes }[] = [
   { id: "apps", label: "nav.apps", icon: Boxes },
@@ -18,14 +19,15 @@ const NAV: { id: ViewId; label: TKey; icon: typeof Boxes }[] = [
   { id: "startup", label: "nav.startup", icon: Rocket },
   { id: "tools", label: "nav.tools", icon: Wrench },
   { id: "history", label: "nav.history", icon: History },
+  { id: "settings", label: "nav.settings", icon: SettingsIcon },
 ];
 
 type Sheet =
-  | { mode: "uninstall"; apps: InstalledApp[]; depth?: Depth }
+  | { mode: "uninstall"; apps: InstalledApp[]; depth?: Depth; quiet?: boolean }
   | { mode: "review"; app: InstalledApp; items: Leftover[]; kind: string };
 
 export default function App() {
-  const { t, lang, setLang } = useT();
+  const { t, lang } = useT();
   const [view, setView] = useState<ViewId>(() => {
     const v = new URLSearchParams(location.search).get("view");
     return NAV.some((n) => n.id === v) ? (v as ViewId) : "apps";
@@ -73,7 +75,7 @@ export default function App() {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setPalette((p) => !p);
-      } else if (e.ctrlKey && /^[1-5]$/.test(e.key)) {
+      } else if (e.ctrlKey && /^[1-6]$/.test(e.key)) {
         e.preventDefault();
         setView(NAV[Number(e.key) - 1].id);
       } else if (e.key === "F5") {
@@ -89,7 +91,10 @@ export default function App() {
     return () => window.removeEventListener("keydown", onKey);
   }, [load]);
 
-  const uninstall = (list: InstalledApp[], depth?: Depth) => setSheet({ mode: "uninstall", apps: list, depth });
+  const uninstall = async (list: InstalledApp[], depth?: Depth) => {
+    const s = await api.settingsGet().catch(() => null);
+    setSheet({ mode: "uninstall", apps: list, depth: depth ?? s?.default_depth, quiet: s?.quiet_uninstall });
+  };
   const review = (app: InstalledApp, items: Leftover[], kind: string) => setSheet({ mode: "review", app, items, kind });
 
   return (
@@ -109,25 +114,22 @@ export default function App() {
           {env && !env.elevated && (
             <button className="btn sm" onClick={() => api.relaunchElevated()}><ShieldCheck /> {t("nav.admin")}</button>
           )}
-          <div className="seg lang" role="group" aria-label="Language / Dil">
-            <button aria-pressed={lang === "tr"} onClick={() => setLang("tr")}>Türkçe</button>
-            <button aria-pressed={lang === "en"} onClick={() => setLang("en")}>English</button>
-          </div>
           {env && <div className="faint">v{env.version}{env.portable ? " · portable" : ""} · {t("nav.footer")}</div>}
         </div>
       </nav>
 
       <main className="main">
         {error && <div style={{ padding: "12px 24px 0" }}><Banner kind="error">{error}</Banner></div>}
-        {view === "apps" && <AppsView apps={apps} icons={icons} loading={loading} onRefresh={load} onUninstall={uninstall} focusSearch={focusSearch} />}
+        {view === "apps" && <AppsView apps={apps} icons={icons} loading={loading} onRefresh={load} onUninstall={uninstall} focusSearch={focusSearch} toast={toast} />}
         {view === "cleaner" && <CleanerView env={env} toast={toast} />}
         {view === "startup" && <StartupView />}
         {view === "tools" && <ToolsView icons={icons} onUninstall={uninstall} onReview={review} toast={toast} />}
         {view === "history" && <HistoryView toast={toast} />}
+        {view === "settings" && <SettingsView env={env} toast={toast} />}
       </main>
 
       {sheet?.mode === "uninstall" && (
-        <RemovalSheet mode="uninstall" apps={sheet.apps} icons={icons} initialDepth={sheet.depth}
+        <RemovalSheet mode="uninstall" apps={sheet.apps} icons={icons} initialDepth={sheet.depth} initialQuiet={sheet.quiet}
           onClose={(changed) => { setSheet(null); if (changed) load(); }} />
       )}
       {sheet?.mode === "review" && (

@@ -11,7 +11,7 @@ import { useT, type TKey } from "./i18n";
 type Step = "confirm" | "uninstalling" | "scanning" | "review" | "removing" | "done";
 
 type Props =
-  | { mode: "uninstall"; apps: InstalledApp[]; icons: Record<string, string>; initialDepth?: Depth; onClose: (changed: boolean) => void }
+  | { mode: "uninstall"; apps: InstalledApp[]; icons: Record<string, string>; initialDepth?: Depth; initialQuiet?: boolean; onClose: (changed: boolean) => void }
   | { mode: "review"; app: InstalledApp; items: Leftover[]; kind: string; icons: Record<string, string>; onClose: (changed: boolean) => void };
 
 const STEPS: { key: TKey; icon: typeof Check }[] = [
@@ -36,7 +36,7 @@ export function RemovalSheet(props: Props) {
   const icon = props.icons[app.id];
   const [step, setStep] = useState<Step>(props.mode === "review" ? "review" : "confirm");
   const [depth, setDepth] = useState<Depth>(props.mode === "uninstall" ? props.initialDepth ?? "moderate" : "advanced");
-  const [quiet, setQuiet] = useState(batch);
+  const [quiet, setQuiet] = useState(batch || (props.mode === "uninstall" && !!props.initialQuiet));
   const [disposalKind, setDisposalKind] = useState<"backup" | "delete" | "shred">("backup");
   const [method] = useState<ShredMethod>("dod3");
   const [plan, setPlan] = useState<{ command: string | null; quiet_supported: boolean } | null>(null);

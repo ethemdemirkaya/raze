@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { RefreshCw, Search, Trash2 } from "lucide-react";
-import { bytes, sourceLabel, type InstalledApp } from "../api";
+import { Download, RefreshCw, Search, Trash2 } from "lucide-react";
+import { save } from "@tauri-apps/plugin-dialog";
+import { api, bytes, sourceLabel, type InstalledApp } from "../api";
 import { AppIcon, Empty, Spinner } from "../components";
 import { useT } from "../i18n";
 
 type SortKey = "name" | "size" | "date";
 
-export function AppsView({ apps, icons, loading, onRefresh, onUninstall, focusSearch }: {
+export function AppsView({ apps, icons, loading, onRefresh, onUninstall, focusSearch, toast }: {
+  toast: (msg: string) => void;
   apps: InstalledApp[];
   icons: Record<string, string>;
   loading: boolean;
@@ -91,7 +93,13 @@ export function AppsView({ apps, icons, loading, onRefresh, onUninstall, focusSe
         </select>
         <span className="grow" />
         {loading ? <Spinner label={t("apps.loading")} /> : (
-          <button className="btn ghost" onClick={onRefresh} title="F5"><RefreshCw /> {t("apps.refresh")}</button>
+          <>
+            <button className="btn ghost" onClick={async () => {
+              const p = await save({ defaultPath: "raze-uygulamalar.csv", filters: [{ name: "CSV", extensions: ["csv"] }, { name: "JSON", extensions: ["json"] }] });
+              if (p) { await api.exportApps(p); toast(t("apps.exported")); }
+            }}><Download /> {t("apps.export")}</button>
+            <button className="btn ghost" onClick={onRefresh} title="F5"><RefreshCw /> {t("apps.refresh")}</button>
+          </>
         )}
       </div>
       <div className="split">

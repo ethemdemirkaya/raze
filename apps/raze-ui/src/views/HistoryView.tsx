@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ask, save } from "@tauri-apps/plugin-dialog";
-import { Brush, Download, MoreHorizontal, RefreshCw, Trash2, Undo2, Hammer, History as HistoryIcon } from "lucide-react";
+import { Brush, Download, MoreHorizontal, Puzzle, RefreshCw, Trash2, Undo2, Hammer, History as HistoryIcon } from "lucide-react";
 import { api, bytes, errorText, type Operation } from "../api";
 import { Banner, Empty, useAsync } from "../components";
 import { useT } from "../i18n";
@@ -13,6 +13,7 @@ const KIND_ICON: Record<string, typeof Trash2> = {
   clean: Brush,
   privacy: Brush,
   rollback: Undo2,
+  extension: Puzzle,
 };
 
 export function HistoryView({ toast }: { toast: (msg: string) => void }) {
@@ -32,6 +33,7 @@ export function HistoryView({ toast }: { toast: (msg: string) => void }) {
       return `${t(o.kind === "privacy" ? "hist.kind.privacy" : "hist.kind.clean")}: ${first}${ids.length > 2 ? ` +${ids.length - 2}` : ""}`;
     }
     if (o.kind === "rollback") return t("hist.kind.rollback", { name: o.app_name ?? "" });
+    if (o.kind === "extension") return `${t("hist.kind.extension")}: ${o.app_name ?? ""}`;
     return o.app_name ?? o.kind;
   };
 

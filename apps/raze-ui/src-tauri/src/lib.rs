@@ -19,6 +19,78 @@ struct State {
     apps: Mutex<Vec<InstalledApp>>,
     /// Pending install trace: (trace id, before-snapshot).
     trace: Mutex<Option<(i64, Snapshot)>>,
+    /// Live file watcher while a trace runs; dropping it stops the event stream.
+    watcher: Mutex<Option<notify::RecommendedWatcher>>,
+}
+
+#[derive(Clone, Serialize)]
+struct LiveBatch {
+    /// Total events seen so far in this trace.
+    total: u64,
+    /// The newest events of this batch: (kind, path), newest last.
+    events: Vec<(String, String)>,
+}
+
+/// `.msi`/`.msix` installers are not executables; hand them to their shell handler.
+struct ShellOpen;
+impl ShellOpen {
+    fn open(path: &str) -> std::io::Result<()> {
+        std::process::Command::new("explorer.exe")
+            .arg(path)
+            .spawn()
+            .map(|_| ())
+    }
+}
+
+/// Watch the trace scope and emit batched events to the UI every 400 ms.
+fn start_watcher(app: tauri::AppHandle) -> Res<notify::RecommendedWatcher> {
+    use notify::{EventKind, RecursiveMode, Watcher};
+    use tauri::Emitter;
+    let (tx, rx) = std::sync::mpsc::channel::<(String, String)>();
+    let mut watcher = notify::recommended_watcher(move |res: notify::Result<notify::Event>| {
+        let Ok(ev) = res else { return };
+        let kind = match ev.kind {
+            EventKind::Create(_) => "added",
+            EventKind::Modify(_) => "modified",
+            EventKind::Remove(_) => "removed",
+            _ => return,
+        };
+        for p in ev.paths {
+            let s = p.to_string_lossy().to_string();
+            if !raze_core::snapshot::is_noise(&format!("{}\\", s.to_lowercase())) {
+                let _ = tx.send((kind.to_string(), s));
+            }
+        }
+    })
+    .map_err(err)?;
+    for folder in trace::Scope::default().folders {
+        let _ = watcher.watch(&folder, RecursiveMode::Recursive);
+    }
+    std::thread::spawn(move || {
+        let mut total = 0u64;
+        loop {
+            let mut batch = Vec::new();
+            match rx.recv_timeout(Duration::from_millis(400)) {
+                Ok(first) => batch.push(first),
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => continue,
+                Err(_) => break, // watcher dropped: trace finished
+            }
+            while let Ok(ev) = rx.try_recv() {
+                batch.push(ev);
+            }
+            total += batch.len() as u64;
+            let keep = batch.len().saturating_sub(40);
+            let _ = app.emit(
+                "trace-live",
+                LiveBatch {
+                    total,
+                    events: batch.split_off(keep),
+                },
+            );
+            std::thread::sleep(Duration::from_millis(400));
+        }
+    });
+    Ok(watcher)
 }
 
 type Res<T> = Result<T, String>;
@@ -100,7 +172,8 @@ async fn scan_leftovers(
     all_users: bool,
 ) -> Res<Vec<Leftover>> {
     let (app, apps) = find(&state, &id)?;
-    blocking(move || Ok(leftovers::scan(&app, &apps, depth, all_users))).await
+    let all_users = all_users || raze_win::settings::load().scan_all_users;
+    blocking(move || Ok(ops::scan(&app, &apps, depth, all_users))).await
 }
 
 #[tauri::command]
@@ -118,7 +191,7 @@ async fn scan_forced(
             folder.as_deref().filter(|s| !s.is_empty()),
             publisher.as_deref().filter(|s| !s.is_empty()),
         );
-        let items = leftovers::scan(&app, &apps, depth, false);
+        let items = ops::scan(&app, &apps, depth, false);
         Ok((app, items))
     })
     .await
@@ -201,7 +274,7 @@ async fn remove_leftovers(
             &ops::RemoveOptions {
                 disposal,
                 dry_run,
-                restore_point: sys::is_elevated(),
+                restore_point: sys::is_elevated() && raze_win::settings::load().restore_points,
             },
         )
         .map_err(err)?;
@@ -248,6 +321,27 @@ async fn clean_scan() -> Res<Vec<TargetSummary>> {
                 }
             })
             .collect())
+    })
+    .await
+}
+
+/// The cleaner catalogue, instantly, so the screen can draw before anything is measured.
+#[tauri::command]
+fn clean_targets() -> Vec<cleaners::Target> {
+    cleaners::TARGETS.to_vec()
+}
+
+/// Measure one target. The UI calls this for every target at once and fills rows as they land.
+#[tauri::command]
+async fn clean_measure(id: String) -> Res<TargetSummary> {
+    blocking(move || {
+        let t = cleaners::target(&id).ok_or_else(|| format!("unknown target {id}"))?;
+        let plan = cleaners::plan_target(t);
+        Ok(TargetSummary {
+            target: t.clone(),
+            items: plan.len(),
+            bytes: plan.iter().map(|p| p.size_bytes).sum(),
+        })
     })
     .await
 }
@@ -386,30 +480,40 @@ async fn purge_backup(id: i64) -> Res<()> {
 
 #[tauri::command]
 async fn trace_begin(
+    app: tauri::AppHandle,
     state: tauri::State<'_, State>,
     label: String,
     installer: Option<String>,
 ) -> Res<i64> {
+    let installer_path = installer.clone();
     let (id, snap) = blocking(move || {
         let j = ops::open_journal().map_err(err)?;
         let snap = trace::capture(&trace::Scope::default());
         let id = j
             .begin_trace(&label, installer.as_deref(), None)
             .map_err(err)?;
-        if let Some(path) = installer {
-            std::process::Command::new(&path)
-                .spawn()
-                .map_err(|e| format!("could not start {path}: {e}"))?;
-        }
         Ok((id, snap))
     })
     .await?;
+    // Watch first, then launch, so the stream shows the installer from its first write.
+    let watcher = start_watcher(app).ok();
+    *state.watcher.lock().map_err(err)? = watcher;
     *state.trace.lock().map_err(err)? = Some((id, snap));
+    if let Some(path) = installer_path {
+        let started = std::process::Command::new(&path).spawn();
+        if let Err(e) = started {
+            let _ = ShellOpen::open(&path);
+            if !std::path::Path::new(&path).exists() {
+                return Err(format!("could not start {path}: {e}"));
+            }
+        }
+    }
     Ok(id)
 }
 
 #[tauri::command]
-async fn trace_finish(state: tauri::State<'_, State>) -> Res<(i64, Vec<Change>)> {
+async fn trace_finish(state: tauri::State<'_, State>) -> Res<(i64, Vec<Change>, Option<String>)> {
+    *state.watcher.lock().map_err(err)? = None;
     let pending = state
         .trace
         .lock()
@@ -420,10 +524,9 @@ async fn trace_finish(state: tauri::State<'_, State>) -> Res<(i64, Vec<Change>)>
         let (id, before) = pending;
         let delta = trace::diff_against(&before, &trace::Scope::default());
         let mut j = ops::open_journal().map_err(err)?;
-        j.record_changes(id, &delta.changes).map_err(err)?;
-        j.finish_trace(id).map_err(err)?;
+        let linked = ops::record_trace(&mut j, id, &delta).map_err(err)?;
         let roots = delta.roots().into_iter().cloned().collect();
-        Ok((id, roots))
+        Ok((id, roots, linked))
     })
     .await
 }
@@ -480,11 +583,144 @@ async fn find_duplicates(dirs: Vec<String>) -> Res<Vec<raze_core::dedupe::Duplic
     .await
 }
 
+// ---- settings ---------------------------------------------------------------------------------
+
+#[tauri::command]
+fn settings_get() -> raze_win::settings::Settings {
+    raze_win::settings::load()
+}
+
+#[tauri::command]
+fn settings_set(settings: raze_win::settings::Settings) -> Res<()> {
+    raze_win::settings::save(&settings).map_err(err)
+}
+
+#[tauri::command]
+async fn purge_all_backups() -> Res<u64> {
+    blocking(|| Ok(raze_win::settings::purge_all_backups())).await
+}
+
+#[tauri::command]
+fn open_folder(path: String) -> Res<()> {
+    std::process::Command::new("explorer.exe")
+        .arg(path)
+        .spawn()
+        .map(|_| ())
+        .map_err(err)
+}
+
+// ---- browser extensions --------------------------------------------------------------------------
+
+#[tauri::command]
+async fn extensions_list() -> Res<Vec<raze_win::extensions::Extension>> {
+    blocking(|| Ok(raze_win::extensions::list())).await
+}
+
+#[tauri::command]
+async fn extension_remove(ext: raze_win::extensions::Extension) -> Res<i64> {
+    blocking(move || {
+        let j = ops::open_journal().map_err(err)?;
+        let label = format!("{}: {}", ext.browser, ext.name);
+        let op = j
+            .begin_operation("extension", Some(&ext.id), Some(&label), false, None)
+            .map_err(err)?;
+        match raze_win::extensions::remove(&ext, op) {
+            Ok(m) => {
+                let ok = m.entries.iter().all(|e| e.outcome == "removed");
+                let bytes = m.entries.iter().map(|e| e.size_bytes).sum();
+                j.finish_operation(
+                    op,
+                    if ok { "ok" } else { "failed" },
+                    bytes,
+                    m.entries.len() as u64,
+                    None,
+                )
+                .map_err(err)?;
+                if ok {
+                    Ok(op)
+                } else {
+                    Err(m
+                        .entries
+                        .first()
+                        .map(|e| e.outcome.clone())
+                        .unwrap_or_default())
+                }
+            }
+            Err(e) => {
+                let _ = j.finish_operation(op, "failed", 0, 0, None);
+                Err(e)
+            }
+        }
+    })
+    .await
+}
+
+// ---- hunter, library, export ---------------------------------------------------------------------
+
+/// Wait (up to 15 s) for the user to click any window; return the app that owns it.
+#[tauri::command]
+async fn hunt_window(
+    state: tauri::State<'_, State>,
+) -> Res<(Option<String>, Option<InstalledApp>)> {
+    let apps = state.apps.lock().map_err(err)?.clone();
+    blocking(move || {
+        let Some(exe) = raze_win::hunter::pick_window(Duration::from_secs(15)) else {
+            return Ok((None, None));
+        };
+        let owner = apps::owner_of(&apps, &exe).cloned();
+        Ok((Some(exe.to_string_lossy().into()), owner))
+    })
+    .await
+}
+
+#[tauri::command]
+fn library_list() -> Vec<raze_win::library::InstallLog> {
+    raze_win::library::list()
+}
+
+#[tauri::command]
+fn library_import(path: String) -> Res<String> {
+    raze_win::library::import(std::path::Path::new(&path))
+        .map(|l| l.app_name)
+        .map_err(err)
+}
+
+#[tauri::command]
+fn library_remove(app_name: String) -> Res<()> {
+    raze_win::library::remove(&app_name).map_err(err)
+}
+
+#[tauri::command]
+async fn trace_export(trace_id: i64, app_name: String, path: String) -> Res<()> {
+    blocking(move || {
+        let j = ops::open_journal().map_err(err)?;
+        ops::export_trace_log(&j, trace_id, &app_name, std::path::Path::new(&path)).map_err(err)
+    })
+    .await
+}
+
+/// Write the installed-app list as CSV (Excel opens it) or JSON, by extension.
+#[tauri::command]
+fn export_apps(state: tauri::State<'_, State>, path: String) -> Res<()> {
+    let apps = state.apps.lock().map_err(err)?.clone();
+    let body = if path.to_lowercase().ends_with(".json") {
+        serde_json::to_string_pretty(&apps).map_err(err)?
+    } else {
+        raze_win::apps::to_csv(&apps)
+    };
+    std::fs::write(&path, body).map_err(err)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(State::default())
+        .setup(|_| {
+            // Keep the backup folder from growing forever.
+            std::thread::spawn(|| raze_win::settings::apply_retention(&raze_win::settings::load()));
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             environment,
             relaunch_elevated,
@@ -497,6 +733,20 @@ pub fn run() {
             remove_leftovers,
             hunt,
             clean_scan,
+            clean_targets,
+            settings_get,
+            settings_set,
+            purge_all_backups,
+            open_folder,
+            extensions_list,
+            extension_remove,
+            hunt_window,
+            library_list,
+            library_import,
+            library_remove,
+            trace_export,
+            export_apps,
+            clean_measure,
             clean_run,
             wipe_free_space,
             startup_list,
