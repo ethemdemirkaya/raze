@@ -83,6 +83,15 @@ async fn list_apps(
     Ok(apps)
 }
 
+/// Icons for every listed app, as data URLs keyed by app id.
+#[tauri::command]
+async fn app_icons(
+    state: tauri::State<'_, State>,
+) -> Res<std::collections::HashMap<String, String>> {
+    let apps = state.apps.lock().map_err(err)?.clone();
+    blocking(move || Ok(raze_win::icons::icons(&apps))).await
+}
+
 #[tauri::command]
 async fn scan_leftovers(
     state: tauri::State<'_, State>,
@@ -480,6 +489,7 @@ pub fn run() {
             environment,
             relaunch_elevated,
             list_apps,
+            app_icons,
             scan_leftovers,
             scan_forced,
             uninstall_plan,

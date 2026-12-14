@@ -5,6 +5,7 @@
 pub mod adapters;
 pub mod apps;
 pub mod cleaners;
+pub mod icons;
 pub mod leftovers;
 pub mod ops;
 pub mod quarantine;

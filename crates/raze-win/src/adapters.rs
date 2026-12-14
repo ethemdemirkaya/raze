@@ -244,12 +244,13 @@ pub fn parse_msix_json(out: &str) -> Vec<InstalledApp> {
             a.version = s("Version");
             a.publisher = s("Publisher").map(|p| publisher_cn(&p));
             a.install_location = s("InstallLocation");
-            if let Some(n) = a
-                .install_location
-                .as_deref()
-                .and_then(manifest_display_name)
-            {
-                a.name = n;
+            if let Some(loc) = a.install_location.clone() {
+                if let Some(n) = manifest_value(&loc, "DisplayName") {
+                    a.name = n;
+                }
+                if let Some(p) = manifest_value(&loc, "PublisherDisplayName") {
+                    a.publisher = Some(p);
+                }
             }
             a.arch = match p.get("Architecture").and_then(|x| x.as_i64()) {
                 Some(0) => Arch::X86,
@@ -311,14 +312,16 @@ pub fn pretty_package_name(name: &str) -> String {
     }
 }
 
-/// The literal `<DisplayName>` from a package's AppxManifest.xml, unless it is a resource ref.
-pub fn manifest_display_name(install_location: &str) -> Option<String> {
+/// A literal `<Properties>` value (`DisplayName`, `PublisherDisplayName`) from a package's
+/// AppxManifest.xml, unless it is a resource reference.
+pub fn manifest_value(install_location: &str, tag: &str) -> Option<String> {
     let xml =
         std::fs::read_to_string(std::path::Path::new(install_location).join("AppxManifest.xml"))
             .ok()?;
     let props = &xml[xml.find("<Properties")?..];
-    let start = props.find("<DisplayName>")? + "<DisplayName>".len();
-    let end = props[start..].find("</DisplayName>")? + start;
+    let open = format!("<{tag}>");
+    let start = props.find(&open)? + open.len();
+    let end = props[start..].find(&format!("</{tag}>"))? + start;
     let name = props[start..end].trim();
     (!name.is_empty() && !name.starts_with("ms-resource:")).then(|| name.replace("&amp;", "&"))
 }
