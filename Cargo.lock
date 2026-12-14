@@ -2745,6 +2745,7 @@ dependencies = [
  "raze-win",
  "serde",
  "serde_json",
+ "tempfile",
  "tracing",
  "tracing-subscriber",
 ]
