@@ -4,6 +4,7 @@ import { api, bytes, type Autorun, type Drive, type Env, type InstalledApp, type
 import { defaultReclaimable, measureAll, useCleanStore } from "../cleanStore";
 import { AppIcon, Spinner, PageHero } from "../components";
 import { ill } from "../illustrations";
+import { displayName } from "../names";
 import { useT } from "../i18n";
 
 type Go = (view: "apps" | "cleaner" | "startup" | "history") => void;
@@ -91,7 +92,7 @@ export function OverviewView({ env, apps, icons, go, onUninstall }: {
                 <ul className="mini-list">
                   {heavy.map((a) => (
                     <li key={a.entry.source + a.entry.name}>
-                      <span className="grow trunc">{a.entry.name.replace(/^\\/, "")}</span>
+                      <span className="grow trunc">{displayName(a.entry.name)}</span>
                       <span className="num muted">{a.impact.est_ms} ms</span>
                     </li>
                   ))}

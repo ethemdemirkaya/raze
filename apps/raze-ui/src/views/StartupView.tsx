@@ -3,6 +3,7 @@ import { ChevronDown, RefreshCw } from "lucide-react";
 import { api, errorText, type Autorun, type StartupLocation } from "../api";
 import { Banner, Empty, Segmented, Switch, useAsync, PageHero } from "../components";
 import { ill } from "../illustrations";
+import { displayName } from "../names";
 import { useT, type Lang } from "../i18n";
 import { SkeletonRows } from "./CleanerView";
 
@@ -61,7 +62,10 @@ export function StartupView() {
         stats={[
           { label: t("hero.logonCost"), value: `${(cost / 1000).toLocaleString(lang, { maximumFractionDigits: 1 })} ${t("start.secondsShort")}` },
           { label: t("start.on"), value: enabled.length },
-          { label: t("hero.heavy"), value: items.filter((a) => a.entry.enabled && a.impact.level === "high").length, tone: "signal" },
+          ...(() => {
+            const heavy = items.filter((a) => a.entry.enabled && a.impact.level === "high").length;
+            return heavy ? [{ label: t("hero.heavy"), value: heavy, tone: "signal" as const }] : [];
+          })(),
         ]}
         actions={<button className="btn" onClick={list.reload} disabled={list.loading}><RefreshCw /> {t("apps.refresh")}</button>} />
 
@@ -85,7 +89,7 @@ export function StartupView() {
                   <div className="row-item">
                     <Switch checked={a.entry.enabled} onChange={(v) => set(a, v)} label={a.entry.name} />
                     <button className="row-main" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : key)}>
-                      <span className="row-title">{a.entry.name.replace(/^\\/, "")}</span>
+                      <span className="row-title">{displayName(a.entry.name)}</span>
                       <span className="row-sub mono trunc">{a.entry.command}</span>
                     </button>
                     <span className="chip">{WHERE[lang][a.entry.location]}</span>
