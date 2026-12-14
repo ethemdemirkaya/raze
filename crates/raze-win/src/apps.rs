@@ -44,12 +44,9 @@ pub fn list(opts: ListOptions) -> Vec<InstalledApp> {
     dedupe(&mut apps);
 
     if opts.include_packages {
-        let mut managed = Vec::new();
-        managed.extend(adapters::winget());
-        managed.extend(adapters::chocolatey());
-        managed.extend(adapters::scoop());
+        let (managed, msix) = adapters::packages();
         merge_managed(&mut apps, managed);
-        apps.extend(adapters::msix());
+        apps.extend(msix);
     }
 
     apps.sort_by(|a, b| {
