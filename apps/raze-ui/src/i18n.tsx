@@ -86,6 +86,15 @@ const tr = {
   "wiz.dry": "Önizleme: {n} öğe ({size}) silinecekti. Hiçbir şey değiştirilmedi.",
   "wiz.reviewTitle": "İnceleme: {name}",
   "wiz.why": "Neden?",
+  "wiz.finishNoDelete": "Silmeden bitir",
+  "wiz.continue": "Kaldırıcı kapandı, devam et",
+  "wiz.elapsed": "{s} sn",
+  "wiz.sure": "Kesin kalıntılar",
+  "wiz.unsure": "Emin olmadıklarımız ({n})",
+  "wiz.unsureD": "Bunlar seçili değil. Sadece tanıdıklarınızı işaretleyin.",
+  "wiz.howFound": "Neye göre bulundu?",
+  "wiz.howFoundD": "Raze her öğeyi uygulamanın kurulum klasörüne, kaldırma kaydına, adına, yayıncısına ve programlarına göre puanlar. Yüzde 75 ve üstü otomatik seçilir. Başka bir yüklü uygulamaya ait olan veya ona daha çok uyan öğeler hiç gösterilmez; Windows klasörleri ve Store paketleri her zaman korunur.",
+
 
   "kind.folder": "Klasörler",
   "kind.file": "Dosyalar",
@@ -278,6 +287,15 @@ const en: Record<Key, string> = {
   "wiz.dry": "Preview: {n} items ({size}) would be deleted. Nothing was changed.",
   "wiz.reviewTitle": "Review: {name}",
   "wiz.why": "Why?",
+  "wiz.finishNoDelete": "Finish without deleting",
+  "wiz.continue": "The uninstaller closed, continue",
+  "wiz.elapsed": "{s} s",
+  "wiz.sure": "Certain leftovers",
+  "wiz.unsure": "Not sure ({n})",
+  "wiz.unsureD": "These are not selected. Only check the ones you recognise.",
+  "wiz.howFound": "How were these found?",
+  "wiz.howFoundD": "Raze scores every item against the app's install folder, uninstall entry, name, publisher and executables. 75% and above is preselected. Anything that belongs to, or better matches, another installed app is never shown; Windows folders and Store packages are always protected.",
+
   "kind.folder": "Folders",
   "kind.file": "Files",
   "kind.shortcut": "Shortcuts",
@@ -398,7 +416,9 @@ const REASONS_TR: [RegExp, string][] = [
   [/^signed by the app's publisher$/, "uygulamanın yayıncısı tarafından imzalanmış"],
   [/^created on the day the app was installed$/, "uygulamanın kurulduğu gün oluşturulmuş"],
   [/^also matches (\d+) other installed app\(s\)$/, "yüklü $1 başka uygulamayla da eşleşiyor"],
+  [/^the app's own uninstall entry$/, "uygulamanın kendi kaldırma kaydı"],
   [/^protected system location$/, "korunan sistem konumu"],
+  [/^publisher folder that will be empty after removal$/, "silme sonrası boş kalacak yayıncı klasörü"],
   [/^recorded by install trace #(\d+)$/, "#$1 numaralı kurulum kaydında görüldü"],
 ];
 

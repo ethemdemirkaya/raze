@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { save } from "@tauri-apps/plugin-dialog";
 import { ArrowRight, Check, ClipboardList, PackageX, Settings2 } from "lucide-react";
 import {
@@ -45,6 +45,18 @@ export function RemovalSheet(props: Props) {
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<{ op: number; report: Report } | null>(null);
   const [changed, setChanged] = useState(false);
+  const [elapsed, setElapsed] = useState(0);
+  const [showHow, setShowHow] = useState(false);
+  // Bumped when the user stops waiting, so a late uninstaller result is ignored.
+  const runId = useRef(0);
+
+  useEffect(() => {
+    if (step !== "uninstalling") return;
+    setElapsed(0);
+    const started = Date.now();
+    const h = window.setInterval(() => setElapsed(Math.floor((Date.now() - started) / 1000)), 1000);
+    return () => window.clearInterval(h);
+  }, [step]);
 
   useEffect(() => {
     if (props.mode !== "uninstall") return;
@@ -71,14 +83,24 @@ export function RemovalSheet(props: Props) {
     setNote(null);
     if (!plan?.command) return scan();
     setStep("uninstalling");
+    const me = ++runId.current;
     try {
       const o = await api.runUninstaller(app.id, quiet);
+      if (me !== runId.current) return;
       setChanged(true);
       setNote(o.entry_removed ? t("wiz.finished", { s: Math.max(1, Math.round(o.elapsed_ms / 1000)) }) : t("wiz.notRemoved"));
     } catch (e) {
+      if (me !== runId.current) return;
       setNote(errorText(e));
     }
     await scan();
+  }
+
+  /** The user says the uninstaller is gone: stop waiting and look for leftovers now. */
+  function stopWaiting() {
+    runId.current++;
+    setChanged(true);
+    scan();
   }
 
   async function remove(dryRun: boolean) {
@@ -168,7 +190,12 @@ export function RemovalSheet(props: Props) {
           )}
 
           {step === "uninstalling" && (
-            <div className="phase"><ArtUninstalling icon={icon} /><b>{t("wiz.running")}</b><span>{t("wiz.runningD")}</span></div>
+            <div className="phase">
+              <ArtUninstalling icon={icon} />
+              <b>{t("wiz.running")}</b>
+              <span>{t("wiz.runningD")}</span>
+              <span className="num faint">{t("wiz.elapsed", { s: elapsed })}</span>
+            </div>
           )}
           {step === "scanning" && (
             <div className="phase"><ArtScanning /><b>{t("wiz.scanning")}</b><span>{t("wiz.scanningD")}</span></div>
@@ -183,6 +210,8 @@ export function RemovalSheet(props: Props) {
                   <div>
                     <b>{t("wiz.reviewHead", { n: items.length })}</b>
                     <div className="muted">{t("wiz.reviewD")}</div>
+                    <button className="link" onClick={() => setShowHow(!showHow)}>{t("wiz.howFound")}</button>
+                    {showHow && <div className="how">{t("wiz.howFoundD")}</div>}
                   </div>
                 </div>
               )}
@@ -212,7 +241,13 @@ export function RemovalSheet(props: Props) {
               </button>
             </>
           )}
-          {busy && step !== "removing" && <><Spinner /><span className="grow" /></>}
+          {busy && step !== "removing" && (
+            <>
+              <Spinner />
+              <span className="grow" />
+              {step === "uninstalling" && elapsed >= 5 && <button className="btn primary" onClick={stopWaiting}>{t("wiz.continue")}</button>}
+            </>
+          )}
           {(step === "review" || step === "removing") && (
             <>
               <select className="input" value={disposalKind} aria-label={t("wiz.how")} onChange={(e) => setDisposalKind(e.target.value as typeof disposalKind)}>
@@ -222,10 +257,13 @@ export function RemovalSheet(props: Props) {
               </select>
               <span className="grow muted num">{t("wiz.selected", { n: selected.length, size: bytes(selectedBytes) })}</span>
               <button className="btn" disabled={step === "removing" || !items.length} onClick={() => remove(true)}>{t("wiz.preview")}</button>
-              {props.mode === "uninstall" && !items.length && (
+              {!items.length ? (
                 <button className="btn primary" onClick={next}>{batch && index + 1 < queue.length ? t("wiz.nextApp") : t("wiz.done")}</button>
+              ) : (
+                <button className="btn" disabled={step === "removing"} onClick={next}>
+                  {batch && index + 1 < queue.length ? t("wiz.skip") : t("wiz.finishNoDelete")}
+                </button>
               )}
-              {props.mode === "uninstall" && batch && items.length > 0 && <button className="btn" onClick={next}>{t("wiz.skip")}</button>}
               {items.length > 0 && (
                 <button className="btn danger lg" disabled={!selected.length || step === "removing"} onClick={() => remove(false)}>
                   {step === "removing" ? <Spinner /> : null} {t("wiz.remove", { n: selected.length })} <ArrowRight size={16} />

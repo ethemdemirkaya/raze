@@ -103,31 +103,51 @@ export function Segmented<T extends string>({ value, options, onChange, label }:
 
 const ORDER: TraceKind[] = ["folder", "file", "shortcut", "registry_key", "registry_value", "service", "scheduled_task", "startup", "firewall"];
 
-/** Grouped, selectable leftover list with confidence and reasons. Shared by every removal flow. */
+/** Grouped, selectable leftover list with confidence and reasons. Certain items first; the
+ *  uncertain ones sit in a closed section, unselected, so the default is always safe. */
 export function LeftoverReview({ items, onChange }: { items: Leftover[]; onChange: (items: Leftover[]) => void }) {
-  const { t, reason } = useT();
-  const [open, setOpen] = useState<number | null>(null);
-  const groups = useMemo(() => {
-    const m = new Map<TraceKind, number[]>();
-    items.forEach((l, i) => m.set(l.kind, [...(m.get(l.kind) ?? []), i]));
-    return ORDER.filter((k) => m.has(k)).map((k) => [k, m.get(k)!] as const);
-  }, [items]);
-
-  const toggle = (idx: number[], on: boolean) =>
-    onChange(items.map((l, i) => (idx.includes(i) ? { ...l, selected: on } : l)));
+  const { t } = useT();
+  const [showUnsure, setShowUnsure] = useState(false);
+  const sure = useMemo(() => items.map((_, i) => i).filter((i) => items[i].confidence >= 75), [items]);
+  const unsure = useMemo(() => items.map((_, i) => i).filter((i) => items[i].confidence < 75), [items]);
 
   if (!items.length) return <Empty title={t("wiz.clean")}>{t("wiz.cleanD")}</Empty>;
 
   return (
     <div>
+      {sure.length > 0 && <KindGroups items={items} idx={sure} onChange={onChange} />}
+      {unsure.length > 0 && (
+        <div className="unsure">
+          <button className="unsure-head" aria-expanded={showUnsure} onClick={() => setShowUnsure(!showUnsure)}>
+            <span className="grow"><b>{t("wiz.unsure", { n: unsure.length })}</b><span className="muted">{t("wiz.unsureD")}</span></span>
+            <span className="muted">{showUnsure ? "▲" : "▼"}</span>
+          </button>
+          {showUnsure && <KindGroups items={items} idx={unsure} onChange={onChange} />}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function KindGroups({ items, idx: all, onChange }: { items: Leftover[]; idx: number[]; onChange: (items: Leftover[]) => void }) {
+  const { t, reason } = useT();
+  const [open, setOpen] = useState<number | null>(null);
+  const groups = useMemo(() => {
+    const m = new Map<TraceKind, number[]>();
+    all.forEach((i) => m.set(items[i].kind, [...(m.get(items[i].kind) ?? []), i]));
+    return ORDER.filter((k) => m.has(k)).map((k) => [k, m.get(k)!] as const);
+  }, [items, all]);
+  const toggle = (idx: number[], on: boolean) => onChange(items.map((l, i) => (idx.includes(i) ? { ...l, selected: on } : l)));
+
+  return (
+    <>
       {groups.map(([kind, idx]) => {
-        const all = idx.every((i) => items[i].selected);
+        const allOn = idx.every((i) => items[i].selected);
         const Icon = KIND_ICON[kind];
         return (
           <div key={kind}>
             <div className="group-head">
-              <input type="checkbox" className="check" checked={all} aria-label={t(`kind.${kind}`)}
-                onChange={(e) => toggle(idx, e.target.checked)} />
+              <input type="checkbox" className="check" checked={allOn} aria-label={t(`kind.${kind}`)} onChange={(e) => toggle(idx, e.target.checked)} />
               <span className="kind-icon"><Icon size={14} /></span>
               {t(`kind.${kind}`)} <span className="badge">{idx.length}</span>
             </div>
@@ -138,16 +158,16 @@ export function LeftoverReview({ items, onChange }: { items: Leftover[]; onChang
                   return (
                     <tr key={i} className="row" aria-selected={l.selected} onClick={() => setOpen(open === i ? null : i)}>
                       <td style={{ width: 28 }}>
-                        <input type="checkbox" className="check" checked={l.selected} aria-label={`Select ${l.path}`}
+                        <input type="checkbox" className="check" checked={l.selected} aria-label={l.path}
                           onClick={(e) => e.stopPropagation()} onChange={(e) => toggle([i], e.target.checked)} />
                       </td>
                       <td>
                         <div className="mono selectable" style={{ overflowWrap: "anywhere" }}>
                           {l.path}{l.value ? <span className="muted"> → {l.value}</span> : null}
                         </div>
-                        {open === i
-                          ? <div className="why" style={{ marginTop: 4 }}>{l.reasons.map(reason).join(" · ")}</div>
-                          : <div className="why faint" style={{ marginTop: 2 }}>{reason(l.reasons[0] ?? "")}</div>}
+                        <div className="why" style={{ marginTop: 2 }}>
+                          {(open === i ? l.reasons : l.reasons.slice(0, 1)).map(reason).join(" · ")}
+                        </div>
                       </td>
                       <td className="r num muted" style={{ width: 90 }}>{l.size_bytes ? bytes(l.size_bytes) : ""}</td>
                       <td style={{ width: 110 }}><Confidence value={l.confidence} /></td>
@@ -159,7 +179,7 @@ export function LeftoverReview({ items, onChange }: { items: Leftover[]; onChang
           </div>
         );
       })}
-    </div>
+    </>
   );
 }
 

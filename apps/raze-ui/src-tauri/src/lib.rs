@@ -156,7 +156,7 @@ async fn run_uninstaller(
     } else {
         uninstall::Mode::Interactive
     };
-    blocking(move || uninstall::run(&app, mode, Duration::from_secs(180)).map_err(err)).await
+    blocking(move || uninstall::run(&app, mode, Duration::from_secs(15)).map_err(err)).await
 }
 
 #[derive(Deserialize, Clone, Copy)]
