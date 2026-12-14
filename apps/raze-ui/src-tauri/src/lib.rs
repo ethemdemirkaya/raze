@@ -33,7 +33,11 @@ async fn blocking<T: Send + 'static>(f: impl FnOnce() -> Res<T> + Send + 'static
 
 fn find(state: &State, id: &str) -> Res<(InstalledApp, Vec<InstalledApp>)> {
     let apps = state.apps.lock().map_err(err)?.clone();
-    let app = apps.iter().find(|a| a.id == id).cloned().ok_or_else(|| format!("unknown app {id}"))?;
+    let app = apps
+        .iter()
+        .find(|a| a.id == id)
+        .cloned()
+        .ok_or_else(|| format!("unknown app {id}"))?;
     Ok((app, apps))
 }
 
@@ -63,23 +67,48 @@ fn relaunch_elevated(app: tauri::AppHandle) -> Res<()> {
 }
 
 #[tauri::command]
-async fn list_apps(state: tauri::State<'_, State>, include_packages: bool, include_system: bool) -> Res<Vec<InstalledApp>> {
-    let apps = blocking(move || Ok(apps::list(ListOptions { include_system, include_packages }))).await?;
+async fn list_apps(
+    state: tauri::State<'_, State>,
+    include_packages: bool,
+    include_system: bool,
+) -> Res<Vec<InstalledApp>> {
+    let apps = blocking(move || {
+        Ok(apps::list(ListOptions {
+            include_system,
+            include_packages,
+        }))
+    })
+    .await?;
     *state.apps.lock().map_err(err)? = apps.clone();
     Ok(apps)
 }
 
 #[tauri::command]
-async fn scan_leftovers(state: tauri::State<'_, State>, id: String, depth: Depth, all_users: bool) -> Res<Vec<Leftover>> {
+async fn scan_leftovers(
+    state: tauri::State<'_, State>,
+    id: String,
+    depth: Depth,
+    all_users: bool,
+) -> Res<Vec<Leftover>> {
     let (app, apps) = find(&state, &id)?;
     blocking(move || Ok(leftovers::scan(&app, &apps, depth, all_users))).await
 }
 
 #[tauri::command]
-async fn scan_forced(state: tauri::State<'_, State>, name: String, folder: Option<String>, publisher: Option<String>, depth: Depth) -> Res<(InstalledApp, Vec<Leftover>)> {
+async fn scan_forced(
+    state: tauri::State<'_, State>,
+    name: String,
+    folder: Option<String>,
+    publisher: Option<String>,
+    depth: Depth,
+) -> Res<(InstalledApp, Vec<Leftover>)> {
     let apps = state.apps.lock().map_err(err)?.clone();
     blocking(move || {
-        let app = leftovers::synthetic_app(&name, folder.as_deref().filter(|s| !s.is_empty()), publisher.as_deref().filter(|s| !s.is_empty()));
+        let app = leftovers::synthetic_app(
+            &name,
+            folder.as_deref().filter(|s| !s.is_empty()),
+            publisher.as_deref().filter(|s| !s.is_empty()),
+        );
         let items = leftovers::scan(&app, &apps, depth, false);
         Ok((app, items))
     })
@@ -98,15 +127,26 @@ fn uninstall_plan(state: tauri::State<'_, State>, id: String) -> Res<Plan> {
     let interactive = uninstall::plan(&app, uninstall::Mode::Interactive);
     let quiet = uninstall::plan(&app, uninstall::Mode::Quiet);
     Ok(Plan {
-        quiet_supported: quiet.as_ref().map(|q| Some(q) != interactive.as_ref()).unwrap_or(false),
+        quiet_supported: quiet
+            .as_ref()
+            .map(|q| Some(q) != interactive.as_ref())
+            .unwrap_or(false),
         command: interactive.map(|c| c.to_string()),
     })
 }
 
 #[tauri::command]
-async fn run_uninstaller(state: tauri::State<'_, State>, id: String, quiet: bool) -> Res<uninstall::Outcome> {
+async fn run_uninstaller(
+    state: tauri::State<'_, State>,
+    id: String,
+    quiet: bool,
+) -> Res<uninstall::Outcome> {
     let (app, _) = find(&state, &id)?;
-    let mode = if quiet { uninstall::Mode::Quiet } else { uninstall::Mode::Interactive };
+    let mode = if quiet {
+        uninstall::Mode::Quiet
+    } else {
+        uninstall::Mode::Interactive
+    };
     blocking(move || uninstall::run(&app, mode, Duration::from_secs(180)).map_err(err)).await
 }
 
@@ -149,7 +189,11 @@ async fn remove_leftovers(
             &app,
             &items,
             depth,
-            &ops::RemoveOptions { disposal, dry_run, restore_point: sys::is_elevated() },
+            &ops::RemoveOptions {
+                disposal,
+                dry_run,
+                restore_point: sys::is_elevated(),
+            },
         )
         .map_err(err)?;
         Ok(RemovalResult {
@@ -188,7 +232,11 @@ async fn clean_scan() -> Res<Vec<TargetSummary>> {
             .iter()
             .map(|t| {
                 let mine: Vec<_> = plan.iter().filter(|p| p.target == t.id).collect();
-                TargetSummary { target: t.clone(), items: mine.len(), bytes: mine.iter().map(|p| p.size_bytes).sum() }
+                TargetSummary {
+                    target: t.clone(),
+                    items: mine.len(),
+                    bytes: mine.iter().map(|p| p.size_bytes).sum(),
+                }
             })
             .collect())
     })
@@ -210,7 +258,12 @@ async fn clean_run(ids: Vec<String>) -> Res<CleanResult> {
         let refs: Vec<&str> = ids.iter().map(String::as_str).collect();
         let (op, _, res) = ops::clean(&j, &refs, false).map_err(err)?;
         let res = res.ok_or("clean did not run")?;
-        Ok(CleanResult { operation_id: op, removed: res.removed, bytes: res.bytes, failed: res.failed.len() })
+        Ok(CleanResult {
+            operation_id: op,
+            removed: res.removed,
+            bytes: res.bytes,
+            failed: res.failed.len(),
+        })
     })
     .await
 }
@@ -236,14 +289,22 @@ async fn startup_set(entry: raze_core::startup::StartupEntry, enabled: bool) -> 
 
 #[tauri::command]
 async fn operations(limit: usize) -> Res<Vec<Operation>> {
-    blocking(move || ops::open_journal().and_then(|j| j.recent_operations(limit)).map_err(err)).await
+    blocking(move || {
+        ops::open_journal()
+            .and_then(|j| j.recent_operations(limit))
+            .map_err(err)
+    })
+    .await
 }
 
 #[tauri::command]
 async fn operation_report(id: i64) -> Res<Option<Report>> {
     blocking(move || {
-        let raw = ops::open_journal().and_then(|j| j.operation_report(id)).map_err(err)?;
-        raw.map(|r| serde_json::from_str(&r).map_err(err)).transpose()
+        let raw = ops::open_journal()
+            .and_then(|j| j.operation_report(id))
+            .map_err(err)?;
+        raw.map(|r| serde_json::from_str(&r).map_err(err))
+            .transpose()
     })
     .await
 }
@@ -251,7 +312,10 @@ async fn operation_report(id: i64) -> Res<Option<Report>> {
 #[tauri::command]
 async fn export_report(id: i64, path: String) -> Res<()> {
     blocking(move || {
-        let raw = ops::open_journal().and_then(|j| j.operation_report(id)).map_err(err)?.ok_or("no report")?;
+        let raw = ops::open_journal()
+            .and_then(|j| j.operation_report(id))
+            .map_err(err)?
+            .ok_or("no report")?;
         let r: Report = serde_json::from_str(&raw).map_err(err)?;
         let html = path.to_lowercase().ends_with(".html") || path.to_lowercase().ends_with(".htm");
         std::fs::write(&path, if html { r.to_html() } else { r.to_json() }).map_err(err)
@@ -261,7 +325,12 @@ async fn export_report(id: i64, path: String) -> Res<()> {
 
 #[tauri::command]
 async fn space_stats() -> Res<SpaceStats> {
-    blocking(|| ops::open_journal().and_then(|j| j.space_stats()).map_err(err)).await
+    blocking(|| {
+        ops::open_journal()
+            .and_then(|j| j.space_stats())
+            .map_err(err)
+    })
+    .await
 }
 
 #[derive(Serialize)]
@@ -278,7 +347,13 @@ async fn backups() -> Res<Vec<Backup>> {
     blocking(|| {
         Ok(quarantine::list_backups()
             .into_iter()
-            .map(|(operation_id, label, entries, bytes, undone)| Backup { operation_id, label, entries, bytes, undone })
+            .map(|(operation_id, label, entries, bytes, undone)| Backup {
+                operation_id,
+                label,
+                entries,
+                bytes,
+                undone,
+            })
             .collect())
     })
     .await
@@ -301,13 +376,21 @@ async fn purge_backup(id: i64) -> Res<()> {
 // ---- install tracing ---------------------------------------------------------------------------
 
 #[tauri::command]
-async fn trace_begin(state: tauri::State<'_, State>, label: String, installer: Option<String>) -> Res<i64> {
+async fn trace_begin(
+    state: tauri::State<'_, State>,
+    label: String,
+    installer: Option<String>,
+) -> Res<i64> {
     let (id, snap) = blocking(move || {
         let j = ops::open_journal().map_err(err)?;
         let snap = trace::capture(&trace::Scope::default());
-        let id = j.begin_trace(&label, installer.as_deref(), None).map_err(err)?;
+        let id = j
+            .begin_trace(&label, installer.as_deref(), None)
+            .map_err(err)?;
         if let Some(path) = installer {
-            std::process::Command::new(&path).spawn().map_err(|e| format!("could not start {path}: {e}"))?;
+            std::process::Command::new(&path)
+                .spawn()
+                .map_err(|e| format!("could not start {path}: {e}"))?;
         }
         Ok((id, snap))
     })
@@ -318,7 +401,12 @@ async fn trace_begin(state: tauri::State<'_, State>, label: String, installer: O
 
 #[tauri::command]
 async fn trace_finish(state: tauri::State<'_, State>) -> Res<(i64, Vec<Change>)> {
-    let pending = state.trace.lock().map_err(err)?.take().ok_or("no trace in progress")?;
+    let pending = state
+        .trace
+        .lock()
+        .map_err(err)?
+        .take()
+        .ok_or("no trace in progress")?;
     blocking(move || {
         let (id, before) = pending;
         let delta = trace::diff_against(&before, &trace::Scope::default());
@@ -343,7 +431,12 @@ async fn traces() -> Res<Vec<TraceSummary>> {
 
 #[tauri::command]
 async fn rollback_items(trace_id: i64, to_seq: Option<i64>) -> Res<Vec<Leftover>> {
-    blocking(move || ops::open_journal().and_then(|j| ops::rollback_items(&j, trace_id, to_seq)).map_err(err)).await
+    blocking(move || {
+        ops::open_journal()
+            .and_then(|j| ops::rollback_items(&j, trace_id, to_seq))
+            .map_err(err)
+    })
+    .await
 }
 
 // ---- tools -------------------------------------------------------------------------------------
