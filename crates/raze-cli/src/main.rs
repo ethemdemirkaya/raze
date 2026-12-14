@@ -703,7 +703,7 @@ fn remove_flow(
             Some(cmd) if dry_run => eprintln!("would run: {cmd}"),
             Some(cmd) => {
                 eprintln!("running: {cmd}");
-                let o = uninstall::run(target, mode, Duration::from_secs(120))?;
+                let o = uninstall::run(target, mode, Duration::from_secs(15))?;
                 eprintln!(
                     "uninstaller finished (exit {}), entry {}",
                     o.exit_code.map(|c| c.to_string()).unwrap_or("?".into()),

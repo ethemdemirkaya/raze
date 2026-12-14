@@ -173,9 +173,116 @@ pub struct Outcome {
     pub elapsed_ms: u128,
 }
 
-/// Run the uninstaller and wait. Many uninstallers (NSIS, Inno) copy themselves to `%TEMP%` and
-/// exit immediately while the copy keeps working, so after the process exits we keep waiting,
-/// up to `grace`, for the app's registry entry to disappear.
+/// Snapshot of running processes: (pid, parent pid).
+fn process_table() -> Vec<(u32, u32)> {
+    use windows::Win32::Foundation::CloseHandle;
+    use windows::Win32::System::Diagnostics::ToolHelp::{
+        CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W,
+        TH32CS_SNAPPROCESS,
+    };
+    let mut out = Vec::new();
+    // SAFETY: plain Toolhelp enumeration; the entry struct is sized before use and the
+    // snapshot handle is closed on every path.
+    unsafe {
+        let Ok(snap) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) else {
+            return out;
+        };
+        let mut e = PROCESSENTRY32W {
+            dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32,
+            ..Default::default()
+        };
+        if Process32FirstW(snap, &mut e).is_ok() {
+            loop {
+                out.push((e.th32ProcessID, e.th32ParentProcessID));
+                if Process32NextW(snap, &mut e).is_err() {
+                    break;
+                }
+            }
+        }
+        let _ = CloseHandle(snap);
+    }
+    out
+}
+
+/// Follows an uninstaller and everything it starts. NSIS and Inno uninstallers copy themselves
+/// to `%TEMP%` and relaunch (often elevated through UAC, which still records the requester as
+/// parent), then the original exits. Waiting only for the first process is why a finished or
+/// cancelled uninstall used to look "still running".
+pub struct ProcessTree {
+    known: std::collections::HashSet<u32>,
+}
+
+impl ProcessTree {
+    pub fn new(root: u32) -> Self {
+        ProcessTree {
+            known: [root].into_iter().collect(),
+        }
+    }
+
+    /// Adopt new descendants and report whether any member is still running.
+    pub fn alive(&mut self) -> bool {
+        let table = process_table();
+        loop {
+            let before = self.known.len();
+            for (pid, ppid) in &table {
+                if *pid != 0 && self.known.contains(ppid) {
+                    self.known.insert(*pid);
+                }
+            }
+            if self.known.len() == before {
+                break;
+            }
+        }
+        table.iter().any(|(pid, _)| self.known.contains(pid))
+    }
+}
+
+/// Start a program, elevating through UAC if Windows says it needs it (error 740).
+/// Returns the root process id.
+fn launch(cmd: &CommandLine) -> std::io::Result<u32> {
+    match Command::new(&cmd.program).raw_arg(&cmd.args).spawn() {
+        Ok(child) => Ok(child.id()),
+        Err(e) if e.raw_os_error() == Some(740) => launch_elevated(cmd),
+        Err(e) => Err(e),
+    }
+}
+
+fn launch_elevated(cmd: &CommandLine) -> std::io::Result<u32> {
+    use windows::core::{HSTRING, PCWSTR};
+    use windows::Win32::Foundation::CloseHandle;
+    use windows::Win32::System::Threading::GetProcessId;
+    use windows::Win32::UI::Shell::{
+        ShellExecuteExW, SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW,
+    };
+    use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+
+    let verb = HSTRING::from("runas");
+    let file = HSTRING::from(cmd.program.as_str());
+    let params = HSTRING::from(cmd.args.as_str());
+    let mut info = SHELLEXECUTEINFOW {
+        cbSize: std::mem::size_of::<SHELLEXECUTEINFOW>() as u32,
+        fMask: SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC,
+        lpVerb: PCWSTR(verb.as_ptr()),
+        lpFile: PCWSTR(file.as_ptr()),
+        lpParameters: PCWSTR(params.as_ptr()),
+        nShow: SW_SHOWNORMAL.0,
+        ..Default::default()
+    };
+    // SAFETY: all strings outlive the call; the returned process handle is closed below.
+    unsafe {
+        ShellExecuteExW(&mut info)
+            .map_err(|e| std::io::Error::other(format!("elevation cancelled or failed: {e}")))?;
+        if info.hProcess.is_invalid() {
+            return Err(std::io::Error::other("the uninstaller did not start"));
+        }
+        let pid = GetProcessId(info.hProcess);
+        let _ = CloseHandle(info.hProcess);
+        Ok(pid)
+    }
+}
+
+/// Run the uninstaller and wait until it, and every process it started, has exited; then give
+/// the uninstall entry up to `grace` to disappear (some uninstallers remove it last).
 pub fn run(app: &InstalledApp, mode: Mode, grace: Duration) -> std::io::Result<Outcome> {
     let cmd = plan(app, mode).ok_or_else(|| {
         std::io::Error::new(
@@ -184,23 +291,27 @@ pub fn run(app: &InstalledApp, mode: Mode, grace: Duration) -> std::io::Result<O
         )
     })?;
     let started = Instant::now();
-    let status = Command::new(&cmd.program).raw_arg(&cmd.args).status()?;
-    let deadline = Instant::now() + grace;
+    let root = launch(&cmd)?;
+    let mut tree = ProcessTree::new(root);
+    // Safety net only; a real uninstaller that runs an hour is waiting for the user.
+    let limit = Duration::from_secs(60 * 60);
+    while tree.alive() && started.elapsed() < limit {
+        std::thread::sleep(Duration::from_millis(250));
+    }
     let key = match &app.source {
-        Source::Registry { key, .. } => Some(key.clone()),
+        Source::Registry { key, .. } if !key.is_empty() => Some(key.clone()),
         _ => None,
     };
-    let mut entry_removed = key.as_deref().map(|k| !reg::exists(k)).unwrap_or(true);
+    let gone = || key.as_deref().map(|k| !reg::exists(k)).unwrap_or(true);
+    let deadline = Instant::now() + grace;
+    let mut entry_removed = gone();
     while !entry_removed && Instant::now() < deadline {
-        std::thread::sleep(Duration::from_millis(750));
-        entry_removed = key.as_deref().map(|k| !reg::exists(k)).unwrap_or(true);
-    }
-    if !matches!(app.source, Source::Registry { .. }) {
-        entry_removed = status.success();
+        std::thread::sleep(Duration::from_millis(500));
+        entry_removed = gone();
     }
     Ok(Outcome {
         command: cmd.to_string(),
-        exit_code: status.code(),
+        exit_code: None,
         entry_removed,
         elapsed_ms: started.elapsed().as_millis(),
     })
@@ -290,6 +401,27 @@ mod tests {
             plan(&app(r#""C:\P\weird.exe""#), Mode::Quiet).unwrap().args,
             ""
         );
+    }
+
+    #[test]
+    fn process_tree_follows_children_after_the_parent_exits() {
+        // cmd starts a detached child (ping ~2 s) and exits at once, like NSIS/Inno do.
+        let mut child = std::process::Command::new("cmd.exe")
+            .args(["/c", "start", "/b", "ping", "-n", "3", "127.0.0.1"])
+            .stdout(std::process::Stdio::null())
+            .spawn()
+            .unwrap();
+        let started = Instant::now();
+        let mut tree = ProcessTree::new(child.id());
+        while tree.alive() {
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        assert!(
+            started.elapsed() >= Duration::from_millis(1500),
+            "returned when the parent exited"
+        );
+        assert!(started.elapsed() < Duration::from_secs(10));
+        let _ = child.wait();
     }
 
     #[test]
