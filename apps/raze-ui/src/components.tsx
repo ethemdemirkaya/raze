@@ -4,6 +4,7 @@ import {
 } from "lucide-react";
 import { bytes, type Leftover, type TraceKind } from "./api";
 import { useT } from "./i18n";
+import { ill } from "./illustrations";
 
 const KIND_ICON: Record<TraceKind, typeof Folder> = {
   folder: Folder,
@@ -49,10 +50,10 @@ export function EmptyArt() {
   );
 }
 
-export function Empty({ title, children }: { title: string; children?: ReactNode }) {
+export function Empty({ title, children, image }: { title: string; children?: ReactNode; image?: string }) {
   return (
     <div className="empty">
-      <EmptyArt />
+      {image ? <img className="empty-img" src={image} alt="" draggable={false} /> : <EmptyArt />}
       <b>{title}</b>
       {children && <div>{children}</div>}
     </div>
@@ -111,7 +112,7 @@ export function LeftoverReview({ items, onChange }: { items: Leftover[]; onChang
   const sure = useMemo(() => items.map((_, i) => i).filter((i) => items[i].confidence >= 75), [items]);
   const unsure = useMemo(() => items.map((_, i) => i).filter((i) => items[i].confidence < 75), [items]);
 
-  if (!items.length) return <Empty title={t("wiz.clean")}>{t("wiz.cleanD")}</Empty>;
+  if (!items.length) return <Empty title={t("wiz.clean")} image={ill.nothingLeft}>{t("wiz.cleanD")}</Empty>;
 
   return (
     <div>

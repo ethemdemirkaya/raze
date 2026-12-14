@@ -75,6 +75,10 @@ const fixtures: Record<string, unknown> = {
     { id: 2, app_id: null, label: "node-v26.6.0-x64.msi", command: "node.msi", started_at: day(5), finished_at: day(5), changes: 1834 },
   ],
   trace_pending: null,
+  drives: [
+    { root: "C:", label: "Windows", total: 1_000_000_000_000, free: 182_000_000_000 },
+    { root: "D:", label: "Oyunlar", total: 2_000_000_000_000, free: 96_000_000_000 },
+  ],
   settings_get: { default_depth: "moderate", backup_retention_days: 30, restore_points: true, quiet_uninstall: false, scan_all_users: false },
   library_list: [{ schema: "raze.trace/1", app_name: "Node.js 26", created: "2026-12-09", items: new Array(1834) }],
   extensions_list: [

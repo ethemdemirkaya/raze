@@ -159,6 +159,8 @@ export interface BrowserExtension {
 export interface InstallLog { schema: string; app_name: string; publisher?: string; version?: string; created: string; items: unknown[] }
 export interface LiveBatch { total: number; events: [string, string][] }
 
+export interface Drive { root: string; label: string; total: number; free: number }
+
 export interface Backup { operation_id: number; label: string; entries: number; bytes: number; undone: boolean }
 export interface Env { elevated: boolean; portable: boolean; data_dir: string; version: string }
 export interface UninstallOutcome { command: string; exit_code: number | null; entry_removed: boolean; elapsed_ms: number }
@@ -172,6 +174,7 @@ export const api = {
   relaunchElevated: () => invoke<void>("relaunch_elevated"),
   listApps: (includePackages = true, includeSystem = false) =>
     invoke<InstalledApp[]>("list_apps", { includePackages, includeSystem }),
+  drives: () => invoke<Drive[]>("drives"),
   settingsGet: () => invoke<Settings>("settings_get"),
   settingsSet: (settings: Settings) => invoke<void>("settings_set", { settings }),
   purgeAllBackups: () => invoke<number>("purge_all_backups"),

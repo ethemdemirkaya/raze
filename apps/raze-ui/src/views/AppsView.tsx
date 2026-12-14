@@ -4,6 +4,7 @@ import { save } from "@tauri-apps/plugin-dialog";
 import { api, bytes, sourceLabel, type InstalledApp } from "../api";
 import { AppIcon, Empty, Spinner } from "../components";
 import { useT } from "../i18n";
+import { ill } from "../illustrations";
 
 type SortKey = "name" | "size" | "date";
 
@@ -129,7 +130,7 @@ export function AppsView({ apps, icons, loading, onRefresh, onUninstall, focusSe
         </div>
         <aside className="detail" aria-label={selected?.name ?? t("apps.pick")}>
           {selected ? <Detail app={selected} icon={icons[selected.id]} onUninstall={onUninstall} /> : (
-            <Empty title={t("apps.pick")}>{t("apps.pickHint")}</Empty>
+            <Empty title={t("apps.pick")} image={ill.pickApp}>{t("apps.pickHint")}</Empty>
           )}
         </aside>
       </div>

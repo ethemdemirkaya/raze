@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Eraser, Globe, Lock, RefreshCw, Trash } from "lucide-react";
 import { api, bytes, errorText, type CleanTarget, type Env, type TargetSummary } from "../api";
 import { Banner, Spinner } from "../components";
 import { useT, type TKey } from "../i18n";
+import { measureAll, useCleanStore } from "../cleanStore";
 import { TARGETS } from "../targets";
 
 const GROUPS: { id: "junk" | "browser" | "privacy"; title: TKey; blurb: TKey; icon: typeof Trash }[] = [
@@ -11,14 +12,9 @@ const GROUPS: { id: "junk" | "browser" | "privacy"; title: TKey; blurb: TKey; ic
   { id: "privacy", title: "clean.privacy", blurb: "clean.privacyD", icon: Eraser },
 ];
 
-/** Last measurement, kept across tab switches so returning to the screen is instant. */
-let lastMeasure: Record<string, TargetSummary> = {};
-
 export function CleanerView({ env, toast }: { env: Env | null; toast: (msg: string) => void }) {
   const { t, lang } = useT();
-  const [catalogue, setCatalogue] = useState<CleanTarget[]>([]);
-  const [measured, setMeasured] = useState<Record<string, TargetSummary>>(lastMeasure);
-  const [pending, setPending] = useState<Set<string>>(new Set());
+  const { catalogue, measured, pending } = useCleanStore();
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const touched = useRef(false);
   const [busy, setBusy] = useState(false);
@@ -27,45 +23,16 @@ export function CleanerView({ env, toast }: { env: Env | null; toast: (msg: stri
 
   const blocked = (x: CleanTarget) => x.needs_admin && !env?.elevated;
   const defaultOn = (x: TargetSummary) => !x.target.opt_in && x.items > 0 && !blocked(x.target);
+  const measure = (force = false) => measureAll(force).catch((e) => setError(errorText(e)));
 
-  /** Measure every target at once; each row fills in as soon as its own number is ready. */
-  const measure = useCallback(async (list: CleanTarget[]) => {
-    setPending(new Set(list.map((x) => x.id)));
-    await Promise.all(list.map(async (x) => {
-      try {
-        const m = await api.cleanMeasure(x.id);
-        lastMeasure = { ...lastMeasure, [x.id]: m };
-        setMeasured((prev) => ({ ...prev, [x.id]: m }));
-        if (!touched.current) {
-          setPicked((prev) => {
-            const n = new Set(prev);
-            if (defaultOn(m)) n.add(x.id);
-            else n.delete(x.id);
-            return n;
-          });
-        }
-      } finally {
-        setPending((prev) => {
-          const n = new Set(prev);
-          n.delete(x.id);
-          return n;
-        });
-      }
-    }));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [env?.elevated]);
+  // Refresh on open; earlier numbers show immediately meanwhile.
+  useEffect(() => { measure(true); }, []);
 
+  // Until the user changes the selection, follow the recommended default as numbers land.
   useEffect(() => {
-    api.cleanTargets().then((list) => {
-      setCatalogue(list);
-      // Show the previous numbers immediately, preselected, while fresh ones come in.
-      if (Object.keys(lastMeasure).length) {
-        setPicked(new Set(Object.values(lastMeasure).filter(defaultOn).map((m) => m.target.id)));
-      }
-      measure(list);
-    }).catch((e) => setError(errorText(e)));
+    if (!touched.current) setPicked(new Set(Object.values(measured).filter(defaultOn).map((m) => m.target.id)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [measure]);
+  }, [measured, env?.elevated]);
 
   const rowsOf = (group: string): TargetSummary[] =>
     catalogue.filter((c) => c.group === group).map((c) => measured[c.id] ?? { target: c, items: -1, bytes: 0 });
@@ -91,7 +58,7 @@ export function CleanerView({ env, toast }: { env: Env | null; toast: (msg: stri
       setResult({ bytes: r.bytes, removed: r.removed, failed: r.failed });
       toast(t("clean.done", { n: r.removed.toLocaleString(lang), size: bytes(r.bytes) }));
       touched.current = false;
-      measure(catalogue);
+      measure(true);
     } catch (e) {
       setError(errorText(e));
     } finally {
@@ -110,7 +77,7 @@ export function CleanerView({ env, toast }: { env: Env | null; toast: (msg: stri
           <h1>{t("clean.title")}</h1>
           <p>{t("clean.sub")}</p>
         </div>
-        <button className="btn ghost" onClick={() => measure(catalogue)} disabled={scanning || busy}><RefreshCw /> {t("clean.rescan")}</button>
+        <button className="btn ghost" onClick={() => measure(true)} disabled={scanning || busy}><RefreshCw /> {t("clean.rescan")}</button>
       </header>
 
       <div className="page-body">

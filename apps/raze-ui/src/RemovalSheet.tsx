@@ -4,7 +4,8 @@ import { ArrowRight, Check, ClipboardList, PackageX, Settings2 } from "lucide-re
 import {
   api, bytes, errorText, type Depth, type Disposal, type InstalledApp, type Leftover, type Report, type ShredMethod,
 } from "./api";
-import { ArtDepth, ArtDone, ArtPrepare, ArtReview, ArtScanning, ArtUninstalling } from "./art";
+import { ArtDepth } from "./art";
+import { ill } from "./illustrations";
 import { AppIcon, Banner, LeftoverReview, Spinner } from "./components";
 import { useT, type TKey } from "./i18n";
 
@@ -171,7 +172,7 @@ export function RemovalSheet(props: Props) {
 
           {step === "confirm" && (
             <div className="stack">
-              <ArtPrepare icon={icon} />
+              <img className="phase-img hero" src={ill.prepare} alt="" draggable={false} />
               <div className="section-title" style={{ margin: "4px 0 0" }}>{t("wiz.depthQ")}</div>
               <div className="depths" role="radiogroup" aria-label={t("wiz.depthQ")}>
                 {DEPTHS.map((d) => (
@@ -191,14 +192,14 @@ export function RemovalSheet(props: Props) {
 
           {step === "uninstalling" && (
             <div className="phase">
-              <ArtUninstalling icon={icon} />
+              <img className="phase-img float" src={ill.uninstall} alt="" draggable={false} />
               <b>{t("wiz.running")}</b>
               <span>{t("wiz.runningD")}</span>
               <span className="num faint">{t("wiz.elapsed", { s: elapsed })}</span>
             </div>
           )}
           {step === "scanning" && (
-            <div className="phase"><ArtScanning /><b>{t("wiz.scanning")}</b><span>{t("wiz.scanningD")}</span></div>
+            <div className="phase"><img className="phase-img sweep" src={ill.scan} alt="" draggable={false} /><b>{t("wiz.scanning")}</b><span>{t("wiz.scanningD")}</span></div>
           )}
 
           {(step === "review" || step === "removing") && (
@@ -206,7 +207,7 @@ export function RemovalSheet(props: Props) {
               {note && <div style={{ marginBottom: 12 }}><Banner kind="info">{note}</Banner></div>}
               {items.length > 0 && (
                 <div className="review-head">
-                  <ArtReview />
+                  <img className="review-img" src={ill.review} alt="" draggable={false} />
                   <div>
                     <b>{t("wiz.reviewHead", { n: items.length })}</b>
                     <div className="muted">{t("wiz.reviewD")}</div>
@@ -221,7 +222,7 @@ export function RemovalSheet(props: Props) {
 
           {step === "done" && result && (
             <div className="phase">
-              <ArtDone failed={result.report.totals.failed > 0} />
+              <img className="phase-img pop" src={ill.done} alt="" draggable={false} />
               <b>{t("wiz.doneTitle")}</b>
               <span>{t("wiz.doneD", { n: result.report.totals.removed, size: bytes(freed) })}</span>
               {result.report.totals.failed > 0 && <span className="muted">{t("wiz.doneFailed", { n: result.report.totals.failed })}</span>}

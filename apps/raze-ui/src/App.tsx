@@ -1,24 +1,26 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { Boxes, Brush, Command, History, Rocket, Settings as SettingsIcon, ShieldCheck, Trash2, Wrench } from "lucide-react";
-import { api, errorText, type Depth, type Env, type InstalledApp, type Leftover } from "./api";
+import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
+import { Boxes, Brush, LayoutDashboard, Command, History, Rocket, Settings as SettingsIcon, ShieldCheck, Trash2, Wrench } from "lucide-react";
+import { api, bytes, errorText, type Depth, type Drive, type Env, type InstalledApp, type Leftover } from "./api";
 import { AppIcon, Banner, Logo } from "./components";
 import { useT, type TKey } from "./i18n";
 import { RemovalSheet } from "./RemovalSheet";
 import { AppsView } from "./views/AppsView";
 import { CleanerView } from "./views/CleanerView";
 import { HistoryView } from "./views/HistoryView";
+import { OverviewView } from "./views/OverviewView";
 import { SettingsView } from "./views/SettingsView";
 import { StartupView } from "./views/StartupView";
 import { ToolsView } from "./views/ToolsView";
 
-type ViewId = "apps" | "cleaner" | "startup" | "tools" | "history" | "settings";
+type ViewId = "overview" | "apps" | "cleaner" | "startup" | "tools" | "history" | "settings";
 
-const NAV: { id: ViewId; label: TKey; icon: typeof Boxes }[] = [
-  { id: "apps", label: "nav.apps", icon: Boxes },
-  { id: "cleaner", label: "nav.cleaner", icon: Brush },
-  { id: "startup", label: "nav.startup", icon: Rocket },
+const NAV: { id: ViewId; label: TKey; icon: typeof Boxes; group?: TKey }[] = [
+  { id: "overview", label: "nav.overview", icon: LayoutDashboard },
+  { id: "apps", label: "nav.apps", icon: Boxes, group: "nav.groupRemove" },
   { id: "tools", label: "nav.tools", icon: Wrench },
-  { id: "history", label: "nav.history", icon: History },
+  { id: "cleaner", label: "nav.cleaner", icon: Brush, group: "nav.groupCare" },
+  { id: "startup", label: "nav.startup", icon: Rocket },
+  { id: "history", label: "nav.history", icon: History, group: "nav.groupRecord" },
   { id: "settings", label: "nav.settings", icon: SettingsIcon },
 ];
 
@@ -30,7 +32,7 @@ export default function App() {
   const { t, lang } = useT();
   const [view, setView] = useState<ViewId>(() => {
     const v = new URLSearchParams(location.search).get("view");
-    return NAV.some((n) => n.id === v) ? (v as ViewId) : "apps";
+    return NAV.some((n) => n.id === v) ? (v as ViewId) : "overview";
   });
   const [apps, setApps] = useState<InstalledApp[]>([]);
   const [icons, setIcons] = useState<Record<string, string>>({});
@@ -41,6 +43,13 @@ export default function App() {
   const [palette, setPalette] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [focusSearch, setFocusSearch] = useState(0);
+  const [systemDrive, setSystemDrive] = useState<Drive | null>(null);
+  useEffect(() => {
+    const refresh = () => api.drives().then((d) => setSystemDrive(d.find((x) => x.root.toUpperCase() === "C:") ?? d[0] ?? null)).catch(() => {});
+    refresh();
+    const h = window.setInterval(refresh, 60_000);
+    return () => window.clearInterval(h);
+  }, []);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -75,7 +84,7 @@ export default function App() {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setPalette((p) => !p);
-      } else if (e.ctrlKey && /^[1-6]$/.test(e.key)) {
+      } else if (e.ctrlKey && /^[1-7]$/.test(e.key)) {
         e.preventDefault();
         setView(NAV[Number(e.key) - 1].id);
       } else if (e.key === "F5") {
@@ -91,6 +100,11 @@ export default function App() {
     return () => window.removeEventListener("keydown", onKey);
   }, [load]);
 
+  // Dev preview only: `?mock&wizard` opens the removal wizard on the first app.
+  useEffect(() => {
+    if (import.meta.env.DEV && apps.length && new URLSearchParams(location.search).has("wizard")) setSheet({ mode: "uninstall", apps: [apps[0]] });
+  }, [apps]);
+
   const uninstall = async (list: InstalledApp[], depth?: Depth) => {
     const s = await api.settingsGet().catch(() => null);
     setSheet({ mode: "uninstall", apps: list, depth: depth ?? s?.default_depth, quiet: s?.quiet_uninstall });
@@ -102,10 +116,13 @@ export default function App() {
       <nav className="side" aria-label="Raze">
         <div className="brand"><Logo /><b>raze</b></div>
         {NAV.map((n, i) => (
-          <button key={n.id} className="nav-item" aria-current={view === n.id ? "page" : undefined} onClick={() => setView(n.id)}
-            title={`${t(n.label)} (Ctrl+${i + 1})`}>
-            <n.icon /> {t(n.label)}
-          </button>
+          <Fragment key={n.id}>
+            {n.group && <div className="nav-group">{t(n.group)}</div>}
+            <button className="nav-item" aria-current={view === n.id ? "page" : undefined} onClick={() => setView(n.id)}
+              title={`${t(n.label)} (Ctrl+${i + 1})`}>
+              <n.icon /> {t(n.label)}
+            </button>
+          </Fragment>
         ))}
         <div className="side-foot">
           <button className="nav-item" onClick={() => setPalette(true)} style={{ padding: "6px 0" }}>
@@ -114,12 +131,21 @@ export default function App() {
           {env && !env.elevated && (
             <button className="btn sm" onClick={() => api.relaunchElevated()}><ShieldCheck /> {t("nav.admin")}</button>
           )}
+          {systemDrive && (
+            <div className="side-disk" title={t("ov.free", { free: bytes(systemDrive.free), total: bytes(systemDrive.total) })}>
+              <div className="row-flex"><span>{systemDrive.root}</span><span className="grow" /><span className="num">{t("nav.freeShort", { free: bytes(systemDrive.free) })}</span></div>
+              <div className="disk-bar sm" data-tight={(systemDrive.total - systemDrive.free) / systemDrive.total > 0.9 || undefined}>
+                <i style={{ width: `${((systemDrive.total - systemDrive.free) / systemDrive.total) * 100}%` }} />
+              </div>
+            </div>
+          )}
           {env && <div className="faint">v{env.version}{env.portable ? " · portable" : ""} · {t("nav.footer")}</div>}
         </div>
       </nav>
 
       <main className="main">
         {error && <div style={{ padding: "12px 24px 0" }}><Banner kind="error">{error}</Banner></div>}
+        {view === "overview" && <OverviewView env={env} apps={apps} icons={icons} go={setView} onUninstall={uninstall} />}
         {view === "apps" && <AppsView apps={apps} icons={icons} loading={loading} onRefresh={load} onUninstall={uninstall} focusSearch={focusSearch} toast={toast} />}
         {view === "cleaner" && <CleanerView env={env} toast={toast} />}
         {view === "startup" && <StartupView />}

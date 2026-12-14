@@ -4,6 +4,7 @@ import { Brush, Download, MoreHorizontal, Puzzle, RefreshCw, Trash2, Undo2, Hamm
 import { api, bytes, errorText, type Operation } from "../api";
 import { Banner, Empty, useAsync } from "../components";
 import { useT } from "../i18n";
+import { ill } from "../illustrations";
 import { targetName } from "../targets";
 import { SkeletonRows } from "./CleanerView";
 
@@ -114,7 +115,7 @@ export function HistoryView({ toast }: { toast: (msg: string) => void }) {
         )}
 
         {ops.loading && !ops.data ? <SkeletonRows n={5} /> : !groups.length ? (
-          <Empty title={t("hist.empty")}>{t("hist.emptyD")}</Empty>
+          <Empty title={t("hist.empty")} image={ill.historyEmpty}>{t("hist.emptyD")}</Empty>
         ) : groups.map((g) => (
           <section key={g.label} className="block">
             <h2 className="day">{g.label}</h2>
