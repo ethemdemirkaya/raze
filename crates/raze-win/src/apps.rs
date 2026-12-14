@@ -229,9 +229,39 @@ pub fn owner_of<'a>(apps: &'a [InstalledApp], file: &std::path::Path) -> Option<
         })
 }
 
+/// CSV of the app list with a UTF-8 BOM so Excel shows non-ASCII names correctly.
+pub fn to_csv(apps: &[InstalledApp]) -> String {
+    let q = |s: &str| format!("\"{}\"", s.replace('"', "\"\""));
+    let mut out = String::from("\u{feff}Name,Version,Publisher,Size (bytes),Installed,Architecture,Source,Folder,Uninstall command\r\n");
+    for a in apps {
+        let row = [
+            q(&a.name),
+            q(a.version.as_deref().unwrap_or("")),
+            q(a.publisher.as_deref().unwrap_or("")),
+            a.size_bytes.map(|b| b.to_string()).unwrap_or_default(),
+            q(a.install_date.as_deref().unwrap_or("")),
+            a.arch.to_string(),
+            a.source.label().to_string(),
+            q(a.install_location.as_deref().unwrap_or("")),
+            q(a.uninstall_command.as_deref().unwrap_or("")),
+        ];
+        out.push_str(&row.join(","));
+        out.push_str("\r\n");
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn csv_quotes_fields() {
+        let a = crate::leftovers::synthetic_app("Say \"hi\", app", None, None);
+        let csv = to_csv(&[a]);
+        assert!(csv.starts_with('\u{feff}'));
+        assert!(csv.contains("\"Say \"\"hi\"\", app\""));
+    }
 
     #[test]
     fn dates() {

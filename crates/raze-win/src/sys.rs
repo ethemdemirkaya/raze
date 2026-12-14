@@ -72,6 +72,13 @@ pub fn powershell(script: &str) -> std::io::Result<(bool, String)> {
     )
 }
 
+/// True when the Windows display language is Turkish.
+pub fn is_turkish() -> bool {
+    // SAFETY: no arguments; returns a LANGID.
+    let lang = unsafe { windows::Win32::Globalization::GetUserDefaultUILanguage() };
+    lang & 0x3ff == 0x1f
+}
+
 pub fn is_elevated() -> bool {
     // SAFETY: no arguments; returns a BOOL.
     unsafe { windows::Win32::UI::Shell::IsUserAnAdmin().as_bool() }
