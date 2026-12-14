@@ -20,6 +20,8 @@ pub struct Fingerprint {
     pub publisher_squashed: Option<String>,
     /// Lowercase, no trailing separator.
     pub install_location: Option<String>,
+    /// Same folder with its original casing, for display and filesystem calls.
+    pub install_location_display: Option<String>,
     /// `YYYY-MM-DD`.
     pub install_date: Option<String>,
     /// Lowercase executable names found in the install folder or the uninstall command.
@@ -29,6 +31,11 @@ pub struct Fingerprint {
 impl Fingerprint {
     pub fn of(app: &InstalledApp) -> Self {
         let base = base_name(&app.name);
+        let display_location = app
+            .install_location
+            .as_deref()
+            .map(|l| l.trim().trim_matches('"').replace('/', "\\").trim_end_matches('\\').to_string())
+            .filter(|l| l.len() > 3);
         let publisher_squashed = app
             .publisher
             .as_deref()
@@ -51,11 +58,8 @@ impl Fingerprint {
             base_squashed: squash(&base),
             publisher_tokens: app.publisher.as_deref().map(tokens).unwrap_or_default(),
             publisher_squashed,
-            install_location: app
-                .install_location
-                .as_deref()
-                .map(|l| l.trim_matches('"').trim_end_matches(['\\', '/']).to_lowercase())
-                .filter(|l| l.len() > 3),
+            install_location: display_location.as_ref().map(|l| l.to_lowercase()),
+            install_location_display: display_location,
             install_date: app.install_date.clone(),
             executables,
         }

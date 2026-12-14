@@ -11,6 +11,7 @@ pub mod journal;
 pub mod leftover;
 pub mod model;
 pub mod report;
+pub mod scan;
 pub mod scoring;
 pub mod shred;
 pub mod snapshot;
