@@ -89,10 +89,13 @@ pub fn base_name(display_name: &str) -> String {
             && l.chars().any(|c| c.is_ascii_digit())
             && l.chars()
                 .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-');
-        let archish = matches!(
-            l.as_str(),
-            "x64" | "x86" | "64-bit" | "32-bit" | "arm64" | "(x64)" | "(x86)"
-        );
+        // Any trailing parenthetical: "(User)", "(Machine)", "(64-bit)", "(en-US)".
+        let parenthetical = last.starts_with('(') && last.ends_with(')');
+        let archish = parenthetical
+            || matches!(
+                l.as_str(),
+                "x64" | "x86" | "64-bit" | "32-bit" | "arm64" | "(x64)" | "(x86)"
+            );
         if words.len() > 1 && (versionish || archish) {
             words.pop();
         } else {
@@ -136,6 +139,7 @@ mod tests {
         assert_eq!(base_name("Git version 2.50.0"), "Git version");
         assert_eq!(base_name("Python 3.12.4 (64-bit)"), "Python");
         assert_eq!(base_name("Steam"), "Steam");
+        assert_eq!(base_name("Antigravity IDE (User)"), "Antigravity IDE");
     }
 
     #[test]

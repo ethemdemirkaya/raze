@@ -26,6 +26,8 @@ pub struct Fingerprint {
     pub install_date: Option<String>,
     /// Lowercase executable names found in the install folder or the uninstall command.
     pub executables: Vec<String>,
+    /// The app's own uninstall registry key, lowercase, when it has one.
+    pub uninstall_key: Option<String>,
 }
 
 impl Fingerprint {
@@ -68,6 +70,12 @@ impl Fingerprint {
             install_location_display: display_location,
             install_date: app.install_date.clone(),
             executables,
+            uninstall_key: match &app.source {
+                crate::model::Source::Registry { key, .. } if !key.is_empty() => {
+                    Some(key.to_lowercase())
+                }
+                _ => None,
+            },
         }
     }
 }
@@ -180,8 +188,14 @@ pub fn score(fp: &Fingerprint, c: &Candidate) -> Score {
     let leaf_sq = squash(leaf_name.trim_end_matches(".lnk").trim_end_matches(".exe"));
     let leaf_tokens = tokens(leaf_name);
 
-    // 1. Location: inside the recorded install folder is close to proof.
+    // 0. The app's own uninstall entry: proof.
     let mut location = false;
+    if fp.uninstall_key.as_deref() == Some(c.path.to_lowercase().as_str()) {
+        acc.signal(0.99, "the app's own uninstall entry");
+        location = true;
+    }
+
+    // 1. Location: inside the recorded install folder is close to proof.
     if let Some(loc) = &fp.install_location {
         if is_under(&c.path, loc) {
             acc.signal(0.97, "inside the app's install folder");

@@ -156,6 +156,10 @@ pub fn is_protected(kind: TraceKind, path: &str) -> bool {
             if kind == TraceKind::Folder && parts.len() == 3 && parts[1] == "users" {
                 return true;
             }
+            // Store packages are managed by Windows: removed as packages, never as files.
+            if p.contains(r"\program files\windowsapps") || p.contains(r"\windows\systemapps") {
+                return true;
+            }
             PROTECTED_DIR_SUFFIXES
                 .iter()
                 .any(|suffix| p.ends_with(suffix))
@@ -202,6 +206,10 @@ mod tests {
         ));
         assert!(is_protected(TraceKind::Folder, r"C:\"));
         assert!(!is_protected(TraceKind::Folder, r"C:\Program Files\Foo"));
+        assert!(is_protected(
+            TraceKind::Folder,
+            r"C:\Program Files\WindowsApps\Vendor.App_1.0_x64__abc"
+        ));
         assert!(!is_protected(
             TraceKind::Folder,
             r"C:\Users\ethem\AppData\Roaming\Foo"

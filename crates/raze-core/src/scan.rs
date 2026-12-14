@@ -177,10 +177,36 @@ pub fn rank(
                 .next()
                 .unwrap_or(""),
         );
+        let path_lower = f.candidate.path.to_lowercase();
+        // Another installed app's own folder or uninstall entry is never ours.
+        let owned_elsewhere = others.iter().any(|o| {
+            o.uninstall_key.as_deref() == Some(path_lower.as_str())
+                || o.install_location.as_deref().is_some_and(|l| {
+                    (path_lower == l || path_lower.starts_with(&format!("{l}\\")))
+                        && !target.install_location.as_deref().is_some_and(|t| {
+                            path_lower == t || path_lower.starts_with(&format!("{t}\\"))
+                        })
+                })
+        });
+        if owned_elsewhere {
+            continue;
+        }
+        let own = score(target, &f.candidate);
+        // If some other app is clearly the better owner, the item is theirs: drop it.
+        let best_other = others
+            .iter()
+            .map(|o| score(o, &f.candidate))
+            .max_by_key(|s| s.confidence);
+        if let Some(b) = &best_other {
+            let stronger_kind = b.location && !own.location;
+            if (b.confidence > own.confidence.saturating_add(5) && !own.location) || stronger_kind {
+                continue;
+            }
+        }
         // Sibling correlation: how many other installed apps would also claim this item?
         // A claim only counts if it is at least as strong in kind as ours: another app merely
         // sharing the name does not outweigh the item sitting in *our* install folder.
-        let own_location = score(target, &f.candidate).location;
+        let own_location = own.location;
         f.candidate.claimed_by_others = others
             .iter()
             .filter(|o| {
@@ -190,7 +216,7 @@ pub fn rank(
                     return true;
                 }
                 let theirs = score(o, &f.candidate);
-                theirs.confidence >= 60 && (theirs.location || !own_location)
+                theirs.confidence >= 50 && (theirs.location || !own_location)
             })
             .count();
         let s = score(target, &f.candidate);

@@ -289,7 +289,101 @@ pub fn scan(
             }
         }
     }
+    // Uninstall entries belong to exactly one product each (including hidden system components
+    // that never appear in the app list): only the target's own entry may be offered.
+    let own_key = fp.uninstall_key.clone().unwrap_or_default();
+    leftovers.retain(|l| {
+        let p = l.path.to_lowercase();
+        let under_uninstall = p.contains(r"\currentversion\uninstall\");
+        !(l.kind == TraceKind::RegistryKey && under_uninstall && p != own_key)
+    });
+    prune_publisher_containers(&mut leftovers, &fp);
+    fold_into_selected_parents(&mut leftovers);
     leftovers
+}
+
+/// Drop items that a selected folder or key already covers (sizes would be counted twice).
+fn fold_into_selected_parents(items: &mut Vec<Leftover>) {
+    let parents: Vec<(TraceKind, String)> = items
+        .iter()
+        .filter(|l| l.selected && matches!(l.kind, TraceKind::Folder | TraceKind::RegistryKey))
+        .map(|l| (l.kind, l.path.to_lowercase()))
+        .collect();
+    items.retain(|l| {
+        let p = l.path.to_lowercase();
+        !parents.iter().any(|(k, pp)| {
+            let family = if *k == TraceKind::Folder {
+                matches!(
+                    l.kind,
+                    TraceKind::Folder | TraceKind::File | TraceKind::Shortcut
+                )
+            } else {
+                l.kind.is_registry()
+            };
+            family && p.starts_with(&format!("{pp}\\"))
+        })
+    });
+}
+
+/// Publisher folders and keys (`Program Files\Adobe`, `HKCU\Software\Adobe`) hold other
+/// products too. Offer one only when everything inside it is already selected for removal,
+/// i.e. it would be left empty; then removing it is safe and it is preselected. Otherwise drop it.
+fn prune_publisher_containers(items: &mut Vec<Leftover>, fp: &Fingerprint) {
+    let Some(publisher) = fp.publisher_squashed.as_deref() else {
+        return;
+    };
+    let selected: Vec<(TraceKind, String)> = items
+        .iter()
+        .filter(|l| l.selected)
+        .map(|l| (l.kind, l.path.to_lowercase()))
+        .collect();
+    let covered = |kind: TraceKind, child: &str| {
+        let c = child.to_lowercase();
+        selected.iter().any(|(k, p)| {
+            let family = if kind == TraceKind::Folder {
+                matches!(k, TraceKind::Folder | TraceKind::File | TraceKind::Shortcut)
+            } else {
+                *k == TraceKind::RegistryKey
+            };
+            family && (c == *p || c.starts_with(&format!("{p}\\")))
+        })
+    };
+    items.retain_mut(|l| {
+        if !matches!(l.kind, TraceKind::Folder | TraceKind::RegistryKey) {
+            return true;
+        }
+        let leaf = l
+            .path
+            .trim_end_matches('\\')
+            .rsplit('\\')
+            .next()
+            .unwrap_or("");
+        if squash(leaf) != publisher {
+            return true;
+        }
+        let children: Vec<String> = if l.kind == TraceKind::Folder {
+            std::fs::read_dir(&l.path)
+                .map(|rd| {
+                    rd.flatten()
+                        .map(|e| e.path().to_string_lossy().to_string())
+                        .collect()
+                })
+                .unwrap_or_default()
+        } else {
+            reg::subkeys(&l.path)
+                .into_iter()
+                .map(|k| format!("{}\\{k}", l.path))
+                .collect()
+        };
+        if children.iter().all(|c| covered(l.kind, c)) {
+            l.selected = true;
+            l.reasons
+                .push("publisher folder that will be empty after removal".into());
+            true
+        } else {
+            false
+        }
+    });
 }
 
 /// A synthetic app for forced removal of something with no (or a broken) uninstall entry:
