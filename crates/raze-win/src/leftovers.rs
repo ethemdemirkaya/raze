@@ -272,13 +272,19 @@ pub fn scan(
         .map(Fingerprint::of)
         .collect();
 
+    let t = std::time::Instant::now();
     let mut found = fs_candidates(&fp, &scan_roots(depth, all_users), depth);
+    tracing::debug!("scan: files {:?}", t.elapsed());
     registry_candidates(&fp, app, depth, &mut found);
+    tracing::debug!("scan: registry {:?}", t.elapsed());
     if depth >= Depth::Moderate {
         service_candidates(&fp, &mut found);
+        tracing::debug!("scan: services {:?}", t.elapsed());
         task_candidates(&fp, &mut found);
+        tracing::debug!("scan: tasks {:?}", t.elapsed());
     }
     let mut leftovers = rank(found, &fp, &other_fps, depth);
+    tracing::debug!("scan: rank {:?}", t.elapsed());
     // Startup entries were scored with a synthetic `<key>\<value>` path; restore the real key.
     for l in &mut leftovers {
         if l.kind == TraceKind::Startup {

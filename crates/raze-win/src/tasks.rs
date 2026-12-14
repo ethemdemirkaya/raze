@@ -10,13 +10,165 @@ pub struct Task {
     pub enabled: bool,
 }
 
+/// A task with what Raze needs: action, state and whether it runs at sign-in or boot.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TaskInfo {
+    pub path: String,
+    pub command: String,
+    pub enabled: bool,
+    pub logon: bool,
+    pub boot: bool,
+}
+
+/// Every non-Microsoft task, cached for 30 s (scans and the startup screen ask repeatedly).
+/// Read straight from the task store's XML files when Raze is elevated, which takes a few
+/// milliseconds; otherwise falls back to `schtasks`, which takes seconds.
+/// Whether the last read came from the task store (which carries trigger information).
+static STORE_READABLE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+static CACHE: std::sync::Mutex<Option<(std::time::Instant, Vec<TaskInfo>)>> =
+    std::sync::Mutex::new(None);
+
+/// Forget cached tasks after Raze changed one.
+fn invalidate() {
+    if let Ok(mut c) = CACHE.lock() {
+        *c = None;
+    }
+}
+
+pub fn all() -> Vec<TaskInfo> {
+    use std::time::{Duration, Instant};
+    if let Ok(c) = CACHE.lock() {
+        if let Some((at, v)) = c.as_ref() {
+            if at.elapsed() < Duration::from_secs(30) {
+                return v.clone();
+            }
+        }
+    }
+    let store = from_task_store();
+    STORE_READABLE.store(store.is_some(), std::sync::atomic::Ordering::Relaxed);
+    let v = store.unwrap_or_else(|| {
+        let Ok((true, out)) =
+            sys::run_capture("schtasks.exe", &["/query", "/fo", "csv", "/v", "/nh"])
+        else {
+            return Vec::new();
+        };
+        parse_csv(&out)
+            .into_iter()
+            .map(|t| TaskInfo {
+                path: t.path,
+                command: t.command,
+                enabled: t.enabled,
+                logon: false,
+                boot: false,
+            })
+            .collect()
+    });
+    if let Ok(mut c) = CACHE.lock() {
+        *c = Some((Instant::now(), v.clone()));
+    }
+    v
+}
+
+/// Parse every task XML under `%SystemRoot%\System32\Tasks` (needs elevation).
+fn from_task_store() -> Option<Vec<TaskInfo>> {
+    let root = sys::env_path("SystemRoot")?.join(r"System32\Tasks");
+    let mut out = Vec::new();
+    let mut readable = false;
+    for e in walkdir::WalkDir::new(&root)
+        .into_iter()
+        .filter_map(Result::ok)
+    {
+        if !e.file_type().is_file() {
+            continue;
+        }
+        let rel = e
+            .path()
+            .strip_prefix(&root)
+            .ok()?
+            .to_string_lossy()
+            .to_string();
+        if rel.to_lowercase().starts_with("microsoft\\") {
+            continue;
+        }
+        let Ok(bytes) = std::fs::read(e.path()) else {
+            continue;
+        };
+        readable = true;
+        if let Some(t) = parse_task_xml(&format!("\\{rel}"), &decode(&bytes)) {
+            out.push(t);
+        }
+    }
+    readable.then_some(out)
+}
+
+/// Task files are UTF-16 LE with a BOM; tolerate UTF-8 too.
+fn decode(b: &[u8]) -> String {
+    if b.starts_with(&[0xFF, 0xFE]) {
+        let w: Vec<u16> = b[2..]
+            .chunks_exact(2)
+            .map(|c| u16::from_le_bytes([c[0], c[1]]))
+            .collect();
+        String::from_utf16_lossy(&w)
+    } else {
+        String::from_utf8_lossy(b.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(b)).into_owned()
+    }
+}
+
+fn tag<'a>(xml: &'a str, name: &str) -> Option<&'a str> {
+    let open = format!("<{name}>");
+    let start = xml.find(&open)? + open.len();
+    let end = xml[start..].find(&format!("</{name}>"))? + start;
+    Some(&xml[start..end])
+}
+
+fn unescape(s: &str) -> String {
+    s.replace("&quot;", "\"")
+        .replace("&apos;", "'")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&amp;", "&")
+}
+
+pub fn parse_task_xml(path: &str, xml: &str) -> Option<TaskInfo> {
+    let exec = tag(xml, "Exec");
+    let command = match exec {
+        Some(e) => {
+            let prog = unescape(tag(e, "Command").unwrap_or("").trim());
+            let args = unescape(tag(e, "Arguments").unwrap_or("").trim());
+            let prog = prog.trim_matches('"');
+            if args.is_empty() {
+                format!("\"{prog}\"")
+            } else {
+                format!("\"{prog}\" {args}")
+            }
+        }
+        None => String::new(),
+    };
+    let settings = tag(xml, "Settings").unwrap_or("");
+    let enabled = tag(settings, "Enabled")
+        .map(|v| v.trim() != "false")
+        .unwrap_or(true);
+    let triggers = tag(xml, "Triggers").unwrap_or("");
+    Some(TaskInfo {
+        path: path.to_string(),
+        command,
+        enabled,
+        logon: triggers.contains("<LogonTrigger"),
+        boot: triggers.contains("<BootTrigger"),
+    })
+}
+
 /// All tasks visible to the current user. Microsoft's own tasks are excluded.
 pub fn list() -> Vec<Task> {
-    let Ok((true, out)) = sys::run_capture("schtasks.exe", &["/query", "/fo", "csv", "/v", "/nh"])
-    else {
-        return Vec::new();
-    };
-    parse_csv(&out)
+    all()
+        .into_iter()
+        .map(|t| Task {
+            path: t.path,
+            command: t.command,
+            enabled: t.enabled,
+        })
+        .collect()
 }
 
 /// Columns of `schtasks /query /fo csv /v`: 0 HostName, 1 TaskName, 3 Status, 8 Task To Run.
@@ -69,6 +221,19 @@ fn split_csv_line(line: &str) -> Vec<String> {
 /// Trigger class names (`MSFT_TaskLogonTrigger`, `MSFT_TaskBootTrigger`) are not localised,
 /// unlike `schtasks` output.
 pub fn startup_tasks() -> Vec<(String, bool, bool, String)> {
+    let tasks = all();
+    if !STORE_READABLE.load(std::sync::atomic::Ordering::Relaxed) {
+        return startup_tasks_ps();
+    }
+    tasks
+        .into_iter()
+        .filter(|t| t.logon || t.boot)
+        .map(|t| (t.path, t.boot, t.enabled, t.command))
+        .collect()
+}
+
+/// PowerShell fallback for trigger detection when the task store is not readable.
+fn startup_tasks_ps() -> Vec<(String, bool, bool, String)> {
     let script = "Get-ScheduledTask | Where-Object { $_.TaskPath -notlike '\\Microsoft\\*' } | ForEach-Object { \
         $k = @($_.Triggers | ForEach-Object { $_.CimClass.CimClassName }); \
         if ($k -contains 'MSFT_TaskLogonTrigger' -or $k -contains 'MSFT_TaskBootTrigger') { \
@@ -117,6 +282,7 @@ pub fn export_xml(path: &str) -> std::io::Result<String> {
 }
 
 pub fn delete(path: &str) -> std::io::Result<()> {
+    invalidate();
     let (ok, out) = sys::run_capture("schtasks.exe", &["/delete", "/tn", path, "/f"])?;
     if ok {
         Ok(())
@@ -126,6 +292,7 @@ pub fn delete(path: &str) -> std::io::Result<()> {
 }
 
 pub fn create_from_xml(path: &str, xml_file: &std::path::Path) -> std::io::Result<()> {
+    invalidate();
     let f = xml_file.to_string_lossy();
     let (ok, out) = sys::run_capture("schtasks.exe", &["/create", "/tn", path, "/xml", &f, "/f"])?;
     if ok {
@@ -136,6 +303,7 @@ pub fn create_from_xml(path: &str, xml_file: &std::path::Path) -> std::io::Resul
 }
 
 pub fn set_enabled(path: &str, enabled: bool) -> std::io::Result<()> {
+    invalidate();
     let flag = if enabled { "/enable" } else { "/disable" };
     let (ok, out) = sys::run_capture("schtasks.exe", &["/change", "/tn", path, flag])?;
     if ok {
@@ -148,6 +316,25 @@ pub fn set_enabled(path: &str, enabled: bool) -> std::io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn parses_task_store_xml() {
+        let xml = r#"<?xml version="1.0" encoding="UTF-16"?>
+<Task><Triggers><LogonTrigger><Enabled>true</Enabled></LogonTrigger></Triggers>
+<Settings><Enabled>false</Enabled></Settings>
+<Actions><Exec><Command>"C:\Program Files\Acme\up.exe"</Command><Arguments>--quiet &amp; more</Arguments></Exec></Actions></Task>"#;
+        let t = parse_task_xml(r"\Acme Updater", xml).unwrap();
+        assert_eq!(
+            t.command,
+            r#""C:\Program Files\Acme\up.exe" --quiet & more"#
+        );
+        assert!(!t.enabled && t.logon && !t.boot);
+        let utf16: Vec<u8> = [0xFF, 0xFE]
+            .into_iter()
+            .chain(xml.encode_utf16().flat_map(|u| u.to_le_bytes()))
+            .collect();
+        assert!(decode(&utf16).contains("<LogonTrigger>"));
+    }
 
     #[test]
     fn parses_startup_task_json() {

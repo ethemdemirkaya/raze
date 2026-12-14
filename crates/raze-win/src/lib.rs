@@ -6,6 +6,7 @@ pub mod adapters;
 pub mod apps;
 pub mod cleaners;
 pub mod extensions;
+pub mod fastsize;
 pub mod hunter;
 pub mod icons;
 pub mod leftovers;

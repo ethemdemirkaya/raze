@@ -292,6 +292,7 @@ pub fn run(app: &InstalledApp, mode: Mode, grace: Duration) -> std::io::Result<O
     })?;
     let started = Instant::now();
     let root = launch(&cmd)?;
+    crate::adapters::invalidate_cache();
     let mut tree = ProcessTree::new(root);
     // Safety net only; a real uninstaller that runs an hour is waiting for the user.
     let limit = Duration::from_secs(60 * 60);

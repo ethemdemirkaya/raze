@@ -439,7 +439,7 @@ pub fn plan_target(t: &'static Target) -> Vec<PlannedItem> {
         .into_par_iter()
         .map(|p| PlannedItem {
             target: t.id,
-            size_bytes: raze_core::scan::size_of(&p),
+            size_bytes: crate::fastsize::size_of(&p),
             path: p.to_string_lossy().into(),
             value: None,
         })

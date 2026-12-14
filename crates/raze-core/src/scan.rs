@@ -145,7 +145,6 @@ pub fn fs_candidates(fp: &Fingerprint, roots: &[ScanRoot], depth: Depth) -> Vec<
             TraceKind::File
         };
         let mut f = Found::new(kind, display);
-        f.size_bytes = size_of(p);
         f.candidate.created = created_day(p);
         out.push(f);
     };
@@ -163,7 +162,12 @@ pub fn fs_candidates(fp: &Fingerprint, roots: &[ScanRoot], depth: Depth) -> Vec<
         Depth::Advanced => 1,
     };
     for root in roots {
-        let max_depth = root.depth + extra;
+        // Temp folders hold tens of thousands of entries; one level is enough there.
+        let is_temp = root
+            .path
+            .file_name()
+            .is_some_and(|n| n.eq_ignore_ascii_case("temp"));
+        let max_depth = root.depth + if is_temp { 0 } else { extra };
         let mut walker = walkdir::WalkDir::new(&root.path)
             .min_depth(1)
             .max_depth(max_depth)
@@ -292,6 +296,21 @@ pub fn rank(
         })
     });
 
+    // Measure only what survived ranking, in parallel: sizing every candidate up front was the
+    // slowest part of a scan.
+    {
+        use rayon::prelude::*;
+        scored.par_iter_mut().for_each(|l| {
+            if l.size_bytes == 0
+                && matches!(
+                    l.kind,
+                    TraceKind::Folder | TraceKind::File | TraceKind::Shortcut
+                )
+            {
+                l.size_bytes = size_of(Path::new(&l.path));
+            }
+        });
+    }
     scored.sort_by_key(|l| l.sort_key());
     scored
 }

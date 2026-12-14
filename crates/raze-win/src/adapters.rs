@@ -34,6 +34,56 @@ fn on_path(exe: &str) -> bool {
         .unwrap_or(false)
 }
 
+// ---- cache --------------------------------------------------------------------------------
+
+const CACHE_TTL: std::time::Duration = std::time::Duration::from_secs(5 * 60);
+
+fn cache_file() -> PathBuf {
+    sys::data_dir().join("packages-cache.json")
+}
+
+/// Package-manager records and MSIX packages: all four sources queried in parallel, then
+/// cached for five minutes (WinGet alone takes seconds). Uninstalls clear the cache.
+pub fn packages() -> (Vec<InstalledApp>, Vec<InstalledApp>) {
+    let path = cache_file();
+    let fresh = std::fs::metadata(&path)
+        .and_then(|m| m.modified())
+        .ok()
+        .and_then(|t| t.elapsed().ok())
+        .is_some_and(|age| age < CACHE_TTL);
+    if fresh {
+        if let Some(v) = std::fs::read(&path)
+            .ok()
+            .and_then(|b| serde_json::from_slice(&b).ok())
+        {
+            return v;
+        }
+    }
+    let (managed, msix) = std::thread::scope(|s| {
+        let w = s.spawn(winget);
+        let c = s.spawn(chocolatey);
+        let sc = s.spawn(scoop);
+        let m = s.spawn(msix);
+        let mut managed = w.join().unwrap_or_default();
+        managed.extend(c.join().unwrap_or_default());
+        managed.extend(sc.join().unwrap_or_default());
+        (managed, m.join().unwrap_or_default())
+    });
+    if let Some(dir) = path.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    let _ = std::fs::write(
+        &path,
+        serde_json::to_vec(&(&managed, &msix)).unwrap_or_default(),
+    );
+    (managed, msix)
+}
+
+/// Drop the package cache, e.g. after something was uninstalled.
+pub fn invalidate_cache() {
+    let _ = std::fs::remove_file(cache_file());
+}
+
 // ---- WinGet ---------------------------------------------------------------------------------
 
 /// Packages WinGet knows are installed and that come from the `winget` source.
