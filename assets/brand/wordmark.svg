@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 280" role="img" aria-label="Raze">
+  <rect width="280" height="280" rx="62" fill="#141418"/>
+  <path d="M70 70H202L70 202Z" fill="#F4F4F1"/>
+  <path d="M220 106V220H106Z" fill="#E5484D"/>
+  <text x="340" y="196" font-family="Segoe UI Variable Display, Segoe UI, system-ui, sans-serif" font-size="168" font-weight="700" letter-spacing="-6" fill="#141418">raze</text>
+</svg>

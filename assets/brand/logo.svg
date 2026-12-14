@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Raze">
+  <rect width="512" height="512" rx="112" fill="#141418"/>
+  <path d="M128 128H368L128 368Z" fill="#F4F4F1"/>
+  <path d="M400 192V400H192Z" fill="#E5484D"/>
+</svg>
