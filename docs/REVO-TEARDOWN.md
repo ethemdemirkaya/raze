@@ -87,20 +87,20 @@ Status: **Shipped** = in Raze today. **MVP** = shipped with a documented limitat
 | Restore point | `restore::create` | Shipped | Requested when elevated; Raze's own backup is always taken regardless. |
 | Backup Manager | Journal + backups | Shipped | Undo per operation, purge per operation. |
 | History | Journal | Shipped | With a stored report for every operation. |
-| Install Monitor (real-time) | Snapshot diff tracing | Different | Before/after snapshots catch every change regardless of which process made it. Live event view is on the roadmap. |
-| Traced Programs uninstall | Rollback from a trace | Shipped | Roll back to any journal point. |
-| Logs Database | — | Roadmap | Needs a curated, versioned log corpus; see ROADMAP. |
+| Install Monitor (real-time) | Snapshot diff tracing + live file feed | Shipped | File changes stream live during the install; the exact result comes from before/after snapshots, which catch every change whichever process made it. |
+| Traced Programs uninstall | Linked traces + rollback | Shipped | A trace is linked to the app it installed; uninstalling that app uses the recording. Roll back to any journal point. |
+| Logs Database | Install log library | Shipped (format and engine) | Traces export as portable logs with folder tokens; imported logs drive leftover removal for matching apps. Raze ships no curated logs of its own. |
 | Forced Uninstall | `raze force`, Tools → Forced removal | Shipped | |
 | Quick / Multiple Uninstall | Batch (`raze remove a b c`, checkbox batch in UI) | Shipped | |
-| Hunter Mode | `raze hunt`, Tools → Hunter | MVP | Identifies by file/shortcut path today; drag-onto-window targeting is on the roadmap. |
+| Hunter Mode | Tools → Hunter, `raze hunt` | Shipped | Click any window to identify its program, or pick a file or shortcut. Tray icons belong to Explorer and cannot be resolved. |
 | Autorun Manager | Startup view | Shipped | Plus an impact estimate per entry. |
 | Junk Files Cleaner | Cleaner → Junk | Shipped | |
 | Browsers Cleaner | Cleaner → Browsers | Shipped | Chromium family and Firefox. |
-| MS Office Cleaner | — | Roadmap | |
+| MS Office Cleaner | Cleaner → Privacy → Office recent files | Shipped | |
 | Windows Cleaner | Cleaner → Privacy sweep | Shipped | |
 | Evidence Remover | Wipe free space | Shipped | Uses Windows' own `cipher /w`. |
 | Unrecoverable Delete | Shred | Shipped | Zero, random, DoD 3/7, Gutmann. |
-| Browser extension removal | — | Roadmap | |
+| Browser extension removal | Tools → Browser extensions, `raze extensions` | Shipped | Chrome, Edge, Brave, Vivaldi, Firefox; backed up and undoable. |
 | Command line | `raze` CLI | Shipped | Plus JSON output on every command. |
 | Portable edition | `raze.portable` marker | Shipped | |
 | Multi-user | Other users' hives and profiles | Shipped | Profiles need elevation. |

@@ -1,32 +1,28 @@
 # Roadmap
 
-Ordered by user value. Items marked MVP in `BEYOND-REVO.md` have their full version here.
+## Done since the first release
+
+- Live file feed during install tracing; traces auto-link to the app they installed and drive its uninstall.
+- Install log library: export traces as portable logs, import them, use them on uninstall.
+- Hunter: click any window to identify its program.
+- Browser extension manager (Chrome, Edge, Brave, Vivaldi, Firefox).
+- Office recent-files cleaner.
+- Startup: scheduled tasks are read from their real logon/boot triggers.
+- Settings: default depth, silent uninstall, all-user scan, restore points, backup retention.
+- Desktop app runs elevated (requireAdministrator), like other uninstallers.
+- Export the app list as CSV or JSON; Turkish terminal UI.
+- Parallel size measurement; the cleaner fills in per target.
 
 ## Next
 
-- **Live trace view.** Stream file events (`ReadDirectoryChangesW`) and registry change
-  notifications during a trace, so users see what the installer is doing; keep the snapshot diff as
-  the source of truth.
-- **Hunter crosshair.** Drag a target onto any window or tray icon; resolve the window's process
-  image and feed it to `apps::owner_of`.
-- **TrustedInstaller escalation service.** A short-lived service that runs removal of protected
-  leftovers under the TrustedInstaller token, for the cases where ownership transfer is refused.
-- **Signed release builds.** Authenticode signing in CI and a portable zip with `raze.portable`.
+- **TrustedInstaller escalation service** for protected leftovers that refuse ownership transfer.
+- **Signed release builds** in CI and a portable zip with `raze.portable`.
+- **Tray icon hunting**: resolve notification-area icons to their process.
+- **Live registry events** during tracing (registry change notifications), next to the file feed.
 
 ## Later
 
-- **Install log library.** Curated, versioned traces of popular installers so leftover removal can
-  be trace-driven for apps the user did not trace.
-- **Browser extension manager.** List and remove extensions across Chromium profiles and Firefox.
-- **Office MRU cleaner.**
-- **Startup impact from real data.** Read Windows' own boot performance diagnostics
-  (`Microsoft-Windows-Diagnostics-Performance`) when available, and fall back to the heuristic.
-- **Snapshot content capture for rollback of modified files.** Today rollback removes what an
-  install added; restoring files it *modified* needs their previous content.
-- **Localisation.** Strings are already centralised in views; Turkish first.
-- **Bulk report export** from the journal for audits.
-
-## Ideas parked
-
-- Leftover heuristics learned from users' accept/reject decisions, kept local.
-- Scheduled junk cleaning.
+- A curated, versioned set of install logs for popular apps (needs real recordings and a review process).
+- Startup impact from Windows' own boot diagnostics when available, falling back to the estimate.
+- Content capture for small modified files, so rollback can restore what an install changed.
+- Bulk report export from History for audits.
