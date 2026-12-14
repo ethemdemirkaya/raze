@@ -299,3 +299,123 @@ pub fn clean(
     journal.finish_operation(op, status, res.bytes, res.removed, Some(&report.to_json()))?;
     Ok((op, plan, Some(res)))
 }
+
+/// The full leftover scan used by every front end: the heuristic scan, plus everything an install
+/// trace of this app recorded, plus a matching library log. Recorded items are certain.
+pub fn scan(
+    app: &InstalledApp,
+    apps: &[InstalledApp],
+    depth: Depth,
+    all_users: bool,
+) -> Vec<Leftover> {
+    let mut items = crate::leftovers::scan(app, apps, depth, all_users);
+    let mut extra: Vec<Leftover> = Vec::new();
+    if let Ok(journal) = open_journal() {
+        for t in journal
+            .traces()
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|t| t.app_id.as_deref() == Some(app.id.as_str()))
+        {
+            let changes = journal.trace_changes(t.id, None).unwrap_or_default();
+            extra.extend(crate::library::leftovers_from(
+                changes
+                    .into_iter()
+                    .filter(|(_, c)| c.kind == ChangeKind::Added)
+                    .map(|(_, c)| (c.domain, c.path, c.value)),
+                100,
+                &format!("recorded by install trace #{}", t.id),
+            ));
+        }
+    }
+    if let Some(log) = crate::library::for_app(app) {
+        extra.extend(crate::library::leftovers_from(
+            log.items.into_iter().map(|i| (i.domain, i.path, i.value)),
+            95,
+            &format!("listed in the install log for {}", log.app_name),
+        ));
+    }
+    merge(&mut items, extra);
+    items
+}
+
+/// Merge recorded items into a scan: matches are upgraded, new ones added, then nesting folded.
+pub fn merge(items: &mut Vec<Leftover>, extra: Vec<Leftover>) {
+    for x in extra {
+        if raze_core::leftover::is_protected(x.kind, &x.path) && x.value.is_none() {
+            continue;
+        }
+        let key = (x.kind, x.path.to_lowercase(), x.value.clone());
+        match items
+            .iter_mut()
+            .find(|l| (l.kind, l.path.to_lowercase(), l.value.clone()) == key)
+        {
+            Some(l) => {
+                l.confidence = l.confidence.max(x.confidence);
+                l.selected = true;
+                for r in x.reasons {
+                    if !l.reasons.contains(&r) {
+                        l.reasons.insert(0, r);
+                    }
+                }
+            }
+            None => items.push(x),
+        }
+    }
+    crate::leftovers::fold_into_selected_parents(items);
+    items.sort_by_key(|l| l.sort_key());
+}
+
+/// Record a finished trace and, if the install registered an uninstall entry, link the trace to
+/// that app so its uninstall later uses the recording. Returns the linked app's name.
+pub fn record_trace(
+    journal: &mut Journal,
+    trace_id: i64,
+    delta: &raze_core::snapshot::Delta,
+) -> raze_core::Result<Option<String>> {
+    journal.record_changes(trace_id, &delta.changes)?;
+    journal.finish_trace(trace_id)?;
+    for c in delta.added().filter(|c| c.domain == Domain::RegistryKey) {
+        let p = c.path.to_lowercase();
+        let Some((base, key)) = p.rsplit_once('\\') else {
+            continue;
+        };
+        if !base.ends_with(r"\currentversion\uninstall") {
+            continue;
+        }
+        let (hive, view) = if p.starts_with("hkcu") {
+            (raze_core::model::Hive::Hkcu, raze_core::model::Arch::Any)
+        } else if p.contains("wow6432node") {
+            (raze_core::model::Hive::Hklm, raze_core::model::Arch::X86)
+        } else {
+            (raze_core::model::Hive::Hklm, raze_core::model::Arch::X64)
+        };
+        let real_key = crate::reg::subkeys(&c.path[..base.len()])
+            .into_iter()
+            .find(|k| k.to_lowercase() == key)
+            .unwrap_or_else(|| key.to_string());
+        let full = format!(r"{}\{real_key}", &c.path[..base.len()]);
+        if let Some(app) = crate::apps::read_entry(&full, &real_key, hive, view, None) {
+            journal.link_trace(trace_id, &app.id)?;
+            return Ok(Some(app.name));
+        }
+    }
+    Ok(None)
+}
+
+/// Export a trace as a portable library log.
+pub fn export_trace_log(
+    journal: &Journal,
+    trace_id: i64,
+    app_name: &str,
+    path: &std::path::Path,
+) -> std::io::Result<()> {
+    let changes: Vec<_> = journal
+        .trace_changes(trace_id, None)
+        .map_err(|e| std::io::Error::other(e.to_string()))?
+        .into_iter()
+        .map(|(_, c)| c)
+        .collect();
+    let log = crate::library::from_changes(app_name, None, None, &changes);
+    crate::library::save_to(&log, path)
+}

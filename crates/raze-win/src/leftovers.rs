@@ -303,7 +303,7 @@ pub fn scan(
 }
 
 /// Drop items that a selected folder or key already covers (sizes would be counted twice).
-fn fold_into_selected_parents(items: &mut Vec<Leftover>) {
+pub fn fold_into_selected_parents(items: &mut Vec<Leftover>) {
     let parents: Vec<(TraceKind, String)> = items
         .iter()
         .filter(|l| l.selected && matches!(l.kind, TraceKind::Folder | TraceKind::RegistryKey))
