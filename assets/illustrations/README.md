@@ -18,3 +18,9 @@ These 1024 px masters are the source. The app ships 400 px copies from
 | `nothing-left.png` | Review: no leftovers |
 | `history-empty.png` | History and Overview: nothing yet |
 | `clean-hero.png` | Overview: cleanup panel |
+| `overview-hero.png` | Overview header |
+| `apps-hero.png` | Apps header |
+| `startup-hero.png` | Startup header |
+| `tools-hero.png` | Tools header |
+| `settings-hero.png` | Settings header |
+| `extensions-hero.png` | Browser extensions tool |
