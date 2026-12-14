@@ -3,6 +3,7 @@ import { Eraser, Globe, Lock, RefreshCw, Trash } from "lucide-react";
 import { api, bytes, errorText, type CleanTarget, type Env, type TargetSummary } from "../api";
 import { Banner, Spinner, PageHero } from "../components";
 import { ill } from "../illustrations";
+import { useConfirm } from "../confirm";
 import { useT, type TKey } from "../i18n";
 import { measureAll, useCleanStore } from "../cleanStore";
 import { TARGETS } from "../targets";
@@ -15,6 +16,7 @@ const GROUPS: { id: "junk" | "browser" | "privacy"; title: TKey; blurb: TKey; ic
 
 export function CleanerView({ env, toast }: { env: Env | null; toast: (msg: string) => void }) {
   const { t, lang } = useT();
+  const confirm = useConfirm();
   const { catalogue, measured, pending } = useCleanStore();
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const touched = useRef(false);
@@ -52,6 +54,15 @@ export function CleanerView({ env, toast }: { env: Env | null; toast: (msg: stri
   }
 
   async function run() {
+    const ok = await confirm({
+      title: t("confirm.cleanTitle", { size: bytes(total) || "0 B" }),
+      message: t("confirm.cleanMsg", { n: chosen.length }),
+      confirmLabel: t("clean.run", { size: bytes(total) || "0 B" }),
+      danger: true,
+      image: ill.cleanHero,
+      dontAskKey: "clean-run",
+    });
+    if (!ok) return;
     setBusy(true);
     setError(null);
     try {

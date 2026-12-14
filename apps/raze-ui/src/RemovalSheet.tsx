@@ -7,6 +7,7 @@ import {
 import { ArtDepth } from "./art";
 import { ill } from "./illustrations";
 import { AppIcon, Banner, LeftoverReview, Spinner } from "./components";
+import { useConfirm } from "./confirm";
 import { useT, type TKey } from "./i18n";
 
 type Step = "confirm" | "uninstalling" | "scanning" | "review" | "removing" | "done";
@@ -30,6 +31,7 @@ const DEPTHS: { value: Depth; level: 0 | 1 | 2; title: TKey; desc: TKey }[] = [
 
 export function RemovalSheet(props: Props) {
   const { t } = useT();
+  const confirm = useConfirm();
   const queue = props.mode === "uninstall" ? props.apps : [props.app];
   const batch = queue.length > 1;
   const [index, setIndex] = useState(0);
@@ -105,6 +107,16 @@ export function RemovalSheet(props: Props) {
   }
 
   async function remove(dryRun: boolean) {
+    if (!dryRun && disposalKind !== "backup") {
+      const ok = await confirm({
+        title: t(disposalKind === "shred" ? "confirm.shredTitle" : "confirm.noBackupTitle"),
+        message: t(disposalKind === "shred" ? "confirm.wizShredMsg" : "confirm.noBackupMsg", { n: selected.length }),
+        confirmLabel: t("wiz.remove", { n: selected.length }),
+        danger: true,
+        image: ill.uninstall,
+      });
+      if (!ok) return;
+    }
     setError(null);
     setStep("removing");
     try {

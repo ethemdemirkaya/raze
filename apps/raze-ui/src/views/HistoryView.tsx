@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ask, save } from "@tauri-apps/plugin-dialog";
+import { save } from "@tauri-apps/plugin-dialog";
 import { Brush, Download, MoreHorizontal, Puzzle, RefreshCw, Trash2, Undo2, Hammer, History as HistoryIcon } from "lucide-react";
 import { api, bytes, errorText, type Operation } from "../api";
 import { Banner, Empty, useAsync, PageHero } from "../components";
+import { useConfirm } from "../confirm";
 import { useT } from "../i18n";
 import { ill } from "../illustrations";
 import { targetName } from "../targets";
@@ -19,6 +20,7 @@ const KIND_ICON: Record<string, typeof Trash2> = {
 
 export function HistoryView({ toast }: { toast: (msg: string) => void }) {
   const { t, lang } = useT();
+  const confirm = useConfirm();
   const ops = useAsync(() => api.operations(300));
   const backups = useAsync(api.backups);
   const stats = useAsync(api.spaceStats);
@@ -70,7 +72,7 @@ export function HistoryView({ toast }: { toast: (msg: string) => void }) {
   }
 
   async function purge(id: number) {
-    if (!(await ask(t("hist.purgeAsk", { id }), { title: "Raze", kind: "warning" }))) return;
+    if (!(await confirm({ title: t("confirm.purgeTitle"), message: t("hist.purgeAsk", { id }), confirmLabel: t("hist.purge"), danger: true, image: ill.historyEmpty }))) return;
     await api.purgeBackup(id).catch((e) => setError(errorText(e)));
     reload();
   }

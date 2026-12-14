@@ -1,13 +1,15 @@
 import { useEffect, useState } from "react";
-import { ask } from "@tauri-apps/plugin-dialog";
 import { FolderOpen } from "lucide-react";
 import { api, bytes, errorText, type Depth, type Env, type Settings } from "../api";
 import { Banner, Segmented, Switch, PageHero } from "../components";
 import { ill } from "../illustrations";
+import { countSkippedConfirmations, resetConfirmations, useConfirm } from "../confirm";
 import { useT } from "../i18n";
 
 export function SettingsView({ env, toast }: { env: Env | null; toast: (msg: string) => void }) {
   const { t, lang, setLang } = useT();
+  const confirm = useConfirm();
+  const [skipped, setSkipped] = useState(countSkippedConfirmations());
   const [s, setS] = useState<Settings | null>(null);
   const [backupBytes, setBackupBytes] = useState(0);
   const [error, setError] = useState<string | null>(null);
@@ -29,7 +31,7 @@ export function SettingsView({ env, toast }: { env: Env | null; toast: (msg: str
   }
 
   async function purgeAll() {
-    if (!(await ask(t("set.purgeAsk"), { title: "Raze", kind: "warning" }))) return;
+    if (!(await confirm({ title: t("confirm.purgeAllTitle"), message: t("set.purgeAsk"), confirmLabel: t("set.purgeAll"), danger: true, image: ill.historyEmpty }))) return;
     const freed = await api.purgeAllBackups();
     setBackupBytes(0);
     toast(t("set.purged", { size: bytes(freed) || "0 B" }));
@@ -72,6 +74,16 @@ export function SettingsView({ env, toast }: { env: Env | null; toast: (msg: str
                 <li><div className="row-item">
                   <span className="grow"><span className="row-title">{t("set.restore")}</span><span className="row-sub">{t("set.restoreD")}</span></span>
                   <Switch checked={s.restore_points} onChange={(v) => update({ restore_points: v })} label={t("set.restore")} />
+                </div></li>
+              </ul>
+            </section>
+
+            <section className="block">
+              <h2 className="day">{t("set.confirms")}</h2>
+              <ul className="rows settings">
+                <li><div className="row-item">
+                  <span className="grow"><span className="row-title">{t("set.confirmsReset")}</span><span className="row-sub">{t("set.confirmsD", { n: skipped })}</span></span>
+                  <button className="btn sm" disabled={!skipped} onClick={() => { resetConfirmations(); setSkipped(0); toast(t("set.confirmsDone")); }}>{t("set.confirmsBtn")}</button>
                 </div></li>
               </ul>
             </section>

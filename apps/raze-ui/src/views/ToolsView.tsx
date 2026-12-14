@@ -1,10 +1,11 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { ask, open, save } from "@tauri-apps/plugin-dialog";
+import { open, save } from "@tauri-apps/plugin-dialog";
 import { listen } from "@tauri-apps/api/event";
 import { Crosshair, Download, Eraser, Files, Flame, Hammer, MousePointerClick, Puzzle, Radar, Trash2, Undo2, Upload } from "lucide-react";
 import { api, bytes, errorText, type BrowserExtension, type Change, type DuplicateGroup, type InstallLog, type InstalledApp, type LiveBatch, type Leftover, type TraceSummary } from "../api";
 import { AppIcon, Banner, Spinner, PageHero } from "../components";
 import { ill } from "../illustrations";
+import { useConfirm } from "../confirm";
 import { useT } from "../i18n";
 
 type Review = (app: InstalledApp, items: Leftover[], kind: string) => void;
@@ -59,11 +60,12 @@ export function ToolsView({ icons, onUninstall, onReview, toast }: {
 
 function Wipe({ toast }: { toast: (msg: string) => void }) {
   const { t } = useT();
+  const confirm = useConfirm();
   const [volume, setVolume] = useState("C:");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   async function run() {
-    if (!(await ask(t("clean.wipeAsk", { v: volume }), { title: "Raze", kind: "warning" }))) return;
+    if (!(await confirm({ title: t("confirm.wipeTitle"), message: t("clean.wipeAsk", { v: volume }), confirmLabel: t("clean.wipeBtn"), danger: true, image: ill.cleanHero }))) return;
     setBusy(true);
     setError(null);
     try {
@@ -327,6 +329,7 @@ function Trace({ onReview }: { onReview: Review }) {
 
 function Extensions({ toast }: { toast: (msg: string) => void }) {
   const { t } = useT();
+  const confirm = useConfirm();
   const [list, setList] = useState<BrowserExtension[] | null>(null);
   const [q, setQ] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -334,7 +337,7 @@ function Extensions({ toast }: { toast: (msg: string) => void }) {
   useEffect(() => { reload(); }, []);
 
   async function remove(e: BrowserExtension) {
-    if (!(await ask(t("tools.extAsk", { name: e.name, browser: e.browser }), { title: "Raze", kind: "warning" }))) return;
+    if (!(await confirm({ title: t("confirm.extTitle"), message: t("tools.extAsk", { name: e.name, browser: e.browser }), confirmLabel: t("tools.remove"), danger: true, image: ill.extensionsHero, dontAskKey: "extension-remove" }))) return;
     setError(null);
     try {
       await api.extensionRemove(e);
@@ -377,6 +380,7 @@ function Extensions({ toast }: { toast: (msg: string) => void }) {
 
 function Shredder({ toast }: { toast: (msg: string) => void }) {
   const { t } = useT();
+  const confirm = useConfirm();
   const [paths, setPaths] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -388,7 +392,7 @@ function Shredder({ toast }: { toast: (msg: string) => void }) {
   }
 
   async function run() {
-    if (!(await ask(t("tools.shredAsk", { n: paths.length }), { title: "Raze", kind: "warning" }))) return;
+    if (!(await confirm({ title: t("confirm.shredTitle"), message: t("tools.shredAsk", { n: paths.length }), confirmLabel: t("tools.shredBtn"), danger: true, image: ill.uninstall }))) return;
     setBusy(true);
     setError(null);
     try {

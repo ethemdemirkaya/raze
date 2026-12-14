@@ -2,6 +2,8 @@ import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { Boxes, Brush, LayoutDashboard, Command, History, Rocket, Settings as SettingsIcon, ShieldCheck, Trash2, Wrench } from "lucide-react";
 import { api, bytes, errorText, type Depth, type Drive, type Env, type InstalledApp, type Leftover } from "./api";
 import { AppIcon, Banner, Logo } from "./components";
+import { useConfirm } from "./confirm";
+import { ill } from "./illustrations";
 import { useT, type TKey } from "./i18n";
 import { RemovalSheet } from "./RemovalSheet";
 import { AppsView } from "./views/AppsView";
@@ -99,6 +101,15 @@ export default function App() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [load]);
+
+  // Dev preview only: `?mock&confirm` shows the confirmation dialog.
+  const confirmDemo = useConfirm();
+  useEffect(() => {
+    if (import.meta.env.DEV && new URLSearchParams(location.search).has("confirm")) {
+      confirmDemo({ title: t("confirm.cleanTitle", { size: "26.6 GB" }), message: t("confirm.cleanMsg", { n: 7 }), confirmLabel: t("clean.run", { size: "26.6 GB" }), danger: true, image: ill.cleanHero, dontAskKey: "demo" });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Dev preview only: `?mock&wizard` opens the removal wizard on the first app.
   useEffect(() => {
