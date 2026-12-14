@@ -5,6 +5,14 @@ members = [
     "crates/raze-win",
     "crates/raze-cli",
     "crates/raze-testkit",
+    "apps/raze-ui/src-tauri",
+]
+# The desktop app needs its web frontend built first; plain `cargo test` skips it.
+default-members = [
+    "crates/raze-core",
+    "crates/raze-win",
+    "crates/raze-cli",
+    "crates/raze-testkit",
 ]
 
 [workspace.package]
