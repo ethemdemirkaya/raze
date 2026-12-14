@@ -355,17 +355,48 @@ fn paths_for(id: &str) -> Vec<PathBuf> {
 }
 
 /// Registry keys a privacy target clears: every value (and subkey) inside them.
-fn registry_for(id: &str) -> Vec<&'static str> {
+fn registry_for(id: &str) -> Vec<String> {
     match id {
         "recent-docs" => {
-            vec![r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\RecentDocs"]
+            vec![r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\RecentDocs".into()]
         }
         "run-history" => vec![
-            r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\RunMRU",
-            r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\TypedPaths",
+            r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\RunMRU".into(),
+            r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\TypedPaths".into(),
         ],
+        "office-mru" => office_mru_keys(),
         _ => vec![],
     }
+}
+
+/// `HKCU\Software\Microsoft\Office\<version>\<app>\{File,Place} MRU`, including the
+/// per-account `User MRU\<id>\...` lists newer Office versions use.
+fn office_mru_keys() -> Vec<String> {
+    let base = r"HKCU\Software\Microsoft\Office";
+    let mut out = Vec::new();
+    for ver in reg::subkeys(base)
+        .into_iter()
+        .filter(|v| v.chars().next().is_some_and(|c| c.is_ascii_digit()))
+    {
+        for app in reg::subkeys(&format!(r"{base}\{ver}")) {
+            let app_key = format!(r"{base}\{ver}\{app}");
+            for list in ["File MRU", "Place MRU"] {
+                let k = format!(r"{app_key}\{list}");
+                if reg::exists(&k) {
+                    out.push(k);
+                }
+            }
+            for user in reg::subkeys(&format!(r"{app_key}\User MRU")) {
+                for list in ["File MRU", "Place MRU"] {
+                    let k = format!(r"{app_key}\User MRU\{user}\{list}");
+                    if reg::exists(&k) {
+                        out.push(k);
+                    }
+                }
+            }
+        }
+    }
+    out
 }
 
 const EVENT_LOGS: &[&str] = &["Application", "System", "Setup"];
@@ -380,47 +411,68 @@ fn children(dir: &Path) -> Vec<PathBuf> {
 }
 
 /// What `execute` would remove for these targets. This is the dry run.
+///
+/// Targets are measured in parallel, and so are the entries inside each target: a 20 GB temp
+/// folder with thousands of children is the slow case, and it spreads over every core.
 pub fn plan(ids: &[&str]) -> Vec<PlannedItem> {
-    let mut out = Vec::new();
-    for id in ids {
-        let Some(t) = target(id) else { continue };
-        for p in paths_for(t.id) {
-            out.push(PlannedItem {
-                target: t.id,
-                size_bytes: raze_core::scan::size_of(&p),
-                path: p.to_string_lossy().into(),
-                value: None,
-            });
-        }
-        for key in registry_for(t.id) {
-            if let Ok(k) = reg::open(key) {
-                for (name, _) in reg::values(&k) {
-                    out.push(PlannedItem {
-                        target: t.id,
-                        path: key.to_string(),
-                        size_bytes: 0,
-                        value: Some(name),
-                    });
-                }
-                for sub in k.enum_keys().filter_map(|r| r.ok()) {
-                    out.push(PlannedItem {
-                        target: t.id,
-                        path: format!(r"{key}\{sub}"),
-                        size_bytes: 0,
-                        value: None,
-                    });
-                }
-            }
-        }
-        if t.id == "event-logs" {
-            for log in EVENT_LOGS {
+    use rayon::prelude::*;
+    let mut out: Vec<PlannedItem> = ids
+        .par_iter()
+        .filter_map(|id| target(id))
+        .flat_map(|t| plan_target(t).into_par_iter())
+        .collect();
+    // Stable output regardless of thread scheduling.
+    let order = |id: &str| ids.iter().position(|x| *x == id).unwrap_or(usize::MAX);
+    out.sort_by(|a, b| {
+        order(a.target)
+            .cmp(&order(b.target))
+            .then_with(|| a.path.cmp(&b.path))
+            .then_with(|| a.value.cmp(&b.value))
+    });
+    out
+}
+
+/// Plan one target.
+pub fn plan_target(t: &'static Target) -> Vec<PlannedItem> {
+    use rayon::prelude::*;
+    let mut out: Vec<PlannedItem> = paths_for(t.id)
+        .into_par_iter()
+        .map(|p| PlannedItem {
+            target: t.id,
+            size_bytes: raze_core::scan::size_of(&p),
+            path: p.to_string_lossy().into(),
+            value: None,
+        })
+        .collect();
+    for key in registry_for(t.id) {
+        let key = key.as_str();
+        if let Ok(k) = reg::open(key) {
+            for (name, _) in reg::values(&k) {
                 out.push(PlannedItem {
                     target: t.id,
-                    path: format!("eventlog:{log}"),
+                    path: key.to_string(),
+                    size_bytes: 0,
+                    value: Some(name),
+                });
+            }
+            for sub in k.enum_keys().filter_map(|r| r.ok()) {
+                out.push(PlannedItem {
+                    target: t.id,
+                    path: format!(r"{key}\{sub}"),
                     size_bytes: 0,
                     value: None,
                 });
             }
+        }
+    }
+    if t.id == "event-logs" {
+        for log in EVENT_LOGS {
+            out.push(PlannedItem {
+                target: t.id,
+                path: format!("eventlog:{log}"),
+                size_bytes: 0,
+                value: None,
+            });
         }
     }
     out

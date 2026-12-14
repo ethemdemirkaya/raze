@@ -70,18 +70,53 @@ pub fn name_related(fp: &Fingerprint, name: &str) -> bool {
     token_overlap(&fp.name_tokens, &tokens(name)) > 0.0
 }
 
-/// Total size of a file or folder tree. Unreadable entries count as zero.
+/// Total size of a file or folder tree. Unreadable entries count as zero. Symlinks and
+/// junctions are not followed. Subfolders are measured in parallel, so a deep tree with
+/// hundreds of thousands of files (a busy `%TEMP%`) uses every core.
 pub fn size_of(path: &Path) -> u64 {
     match std::fs::symlink_metadata(path) {
         Ok(m) if m.is_file() => m.len(),
-        Ok(m) if m.is_dir() => walkdir::WalkDir::new(path)
-            .into_iter()
-            .filter_map(Result::ok)
-            .filter(|e| e.file_type().is_file())
-            .filter_map(|e| e.metadata().ok())
-            .map(|m| m.len())
-            .sum(),
+        Ok(m) if m.is_dir() => dir_size(path),
         _ => 0,
+    }
+}
+
+fn dir_size(dir: &Path) -> u64 {
+    use rayon::prelude::*;
+    let Ok(rd) = std::fs::read_dir(dir) else {
+        return 0;
+    };
+    let mut files = 0u64;
+    let mut subdirs = Vec::new();
+    for e in rd.flatten() {
+        // On Windows DirEntry::file_type and metadata come from the directory listing itself.
+        let Ok(ft) = e.file_type() else { continue };
+        if ft.is_symlink() {
+            continue;
+        }
+        if ft.is_dir() {
+            subdirs.push(e.path());
+        } else if let Ok(m) = e.metadata() {
+            files += m.len();
+        }
+    }
+    files + subdirs.par_iter().map(|d| dir_size(d)).sum::<u64>()
+}
+
+#[cfg(test)]
+mod size_tests {
+    use super::*;
+
+    #[test]
+    fn sums_nested_trees() {
+        let d = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(d.path().join("a/b/c")).unwrap();
+        std::fs::write(d.path().join("x"), vec![0u8; 10]).unwrap();
+        std::fs::write(d.path().join("a/y"), vec![0u8; 20]).unwrap();
+        std::fs::write(d.path().join("a/b/c/z"), vec![0u8; 30]).unwrap();
+        assert_eq!(size_of(d.path()), 60);
+        assert_eq!(size_of(&d.path().join("x")), 10);
+        assert_eq!(size_of(&d.path().join("missing")), 0);
     }
 }
 
