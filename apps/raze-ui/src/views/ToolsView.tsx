@@ -1,11 +1,13 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { ask, open } from "@tauri-apps/plugin-dialog";
-import { ChevronDown, Crosshair, Files, Flame, Hammer, Radar, Undo2 } from "lucide-react";
+import { Crosshair, Eraser, Files, Flame, Hammer, Radar, Undo2 } from "lucide-react";
 import { api, bytes, errorText, type Change, type DuplicateGroup, type InstalledApp, type Leftover, type TraceSummary } from "../api";
 import { AppIcon, Banner, Spinner } from "../components";
 import { useT } from "../i18n";
 
 type Review = (app: InstalledApp, items: Leftover[], kind: string) => void;
+
+type ToolId = "hunter" | "forced" | "trace" | "shred" | "wipe" | "dupes";
 
 export function ToolsView({ icons, onUninstall, onReview, toast }: {
   icons: Record<string, string>;
@@ -14,37 +16,80 @@ export function ToolsView({ icons, onUninstall, onReview, toast }: {
   toast: (msg: string) => void;
 }) {
   const { t } = useT();
+  const [active, setActive] = useState<ToolId>("hunter");
+  const tools: { id: ToolId; icon: ReactNode; title: string; desc: string; body: ReactNode }[] = [
+    { id: "hunter", icon: <Crosshair />, title: t("tools.hunter"), desc: t("tools.hunterD"), body: <Hunter icons={icons} onUninstall={onUninstall} /> },
+    { id: "forced", icon: <Hammer />, title: t("tools.forced"), desc: t("tools.forcedD"), body: <Forced onReview={onReview} /> },
+    { id: "trace", icon: <Radar />, title: t("tools.trace"), desc: t("tools.traceD"), body: <Trace onReview={onReview} /> },
+    { id: "shred", icon: <Flame />, title: t("tools.shred"), desc: t("tools.shredD"), body: <Shredder toast={toast} /> },
+    { id: "wipe", icon: <Eraser />, title: t("clean.wipe"), desc: t("clean.wipeD"), body: <Wipe toast={toast} /> },
+    { id: "dupes", icon: <Files />, title: t("tools.dupes"), desc: t("tools.dupesD"), body: <Dupes /> },
+  ];
+  const current = tools.find((x) => x.id === active)!;
+
   return (
-    <>
-      <div className="head">
-        <h1>{t("tools.title")}</h1>
-        <span className="sub">{t("tools.sub")}</span>
-      </div>
-      <div className="content">
-        <div className="stack" style={{ maxWidth: 820 }}>
-          <Tool icon={<Crosshair />} title={t("tools.hunter")} desc={t("tools.hunterD")} open><Hunter icons={icons} onUninstall={onUninstall} /></Tool>
-          <Tool icon={<Hammer />} title={t("tools.forced")} desc={t("tools.forcedD")}><Forced onReview={onReview} /></Tool>
-          <Tool icon={<Radar />} title={t("tools.trace")} desc={t("tools.traceD")}><Trace onReview={onReview} /></Tool>
-          <Tool icon={<Flame />} title={t("tools.shred")} desc={t("tools.shredD")}><Shredder toast={toast} /></Tool>
-          <Tool icon={<Files />} title={t("tools.dupes")} desc={t("tools.dupesD")}><Dupes /></Tool>
+    <div className="page">
+      <header className="page-head">
+        <div>
+          <h1>{t("tools.title")}</h1>
+          <p>{t("tools.sub")}</p>
         </div>
+      </header>
+      <div className="tools">
+        <nav className="tool-nav" aria-label={t("tools.title")}>
+          {tools.map((x) => (
+            <button key={x.id} aria-current={x.id === active ? "page" : undefined} onClick={() => setActive(x.id)}>
+              <span className="tile-icon">{x.icon}</span>
+              <span className="grow">{x.title}</span>
+            </button>
+          ))}
+        </nav>
+        <section className="tool-panel" aria-labelledby="tool-title">
+          <div className="tool-panel-head">
+            <span className="tile-icon lg">{current.icon}</span>
+            <div>
+              <h2 id="tool-title">{current.title}</h2>
+              <p>{current.desc}</p>
+            </div>
+          </div>
+          <div className="stack" key={current.id}>{current.body}</div>
+        </section>
       </div>
-    </>
+    </div>
   );
 }
 
-/** A collapsible tool card: one line until you need it. */
-function Tool({ icon, title, desc, open: initiallyOpen, children }: { icon: ReactNode; title: string; desc: string; open?: boolean; children: ReactNode }) {
-  const [open, setOpen] = useState(!!initiallyOpen);
+function Wipe({ toast }: { toast: (msg: string) => void }) {
+  const { t } = useT();
+  const [volume, setVolume] = useState("C:");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  async function run() {
+    if (!(await ask(t("clean.wipeAsk", { v: volume }), { title: "Raze", kind: "warning" }))) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await api.wipeFreeSpace(volume);
+      toast(t("common.done"));
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
   return (
-    <section className="card tool" data-open={open || undefined}>
-      <button className="tool-head" aria-expanded={open} onClick={() => setOpen(!open)}>
-        <span className="tool-icon">{icon}</span>
-        <span className="grow"><b>{title}</b><span className="muted">{desc}</span></span>
-        <ChevronDown className="chev" />
-      </button>
-      {open && <div className="tool-body stack">{children}</div>}
-    </section>
+    <>
+      {error && <Banner kind="error">{error}</Banner>}
+      <div className="row-flex">
+        <label className="field">
+          <span>{t("tools.volume")}</span>
+          <input className="input" style={{ width: 90 }} value={volume} onChange={(e) => setVolume(e.target.value)} />
+        </label>
+        <span className="grow" />
+        <button className="btn danger" disabled={busy} onClick={run}>{busy ? <Spinner /> : null} {t("clean.wipeBtn")}</button>
+      </div>
+      {busy && <Banner kind="info">{t("tools.wipeRunning")}</Banner>}
+    </>
   );
 }
 

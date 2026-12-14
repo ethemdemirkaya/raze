@@ -4,6 +4,11 @@ import App from "./App";
 import { I18nProvider } from "./i18n";
 import "./styles.css";
 
+if (import.meta.env.DEV && new URLSearchParams(location.search).has("mock")) {
+  const { installMock } = await import("./mock");
+  installMock();
+}
+
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
   <React.StrictMode>
     <I18nProvider>

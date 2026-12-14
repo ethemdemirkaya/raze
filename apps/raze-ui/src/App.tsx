@@ -26,7 +26,10 @@ type Sheet =
 
 export default function App() {
   const { t, lang, setLang } = useT();
-  const [view, setView] = useState<ViewId>("apps");
+  const [view, setView] = useState<ViewId>(() => {
+    const v = new URLSearchParams(location.search).get("view");
+    return NAV.some((n) => n.id === v) ? (v as ViewId) : "apps";
+  });
   const [apps, setApps] = useState<InstalledApp[]>([]);
   const [icons, setIcons] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
-  AlertTriangle, Check, Clock, Cog, Database, File, Flame, Folder, Info, KeyRound, Link2, Rocket,
+  AlertTriangle, Check, ChevronDown, Clock, Cog, Database, File, Flame, Folder, Info, KeyRound, Link2, Rocket,
 } from "lucide-react";
 import { bytes, type Leftover, type TraceKind } from "./api";
 import { useT } from "./i18n";
@@ -120,7 +120,7 @@ export function LeftoverReview({ items, onChange }: { items: Leftover[]; onChang
         <div className="unsure">
           <button className="unsure-head" aria-expanded={showUnsure} onClick={() => setShowUnsure(!showUnsure)}>
             <span className="grow"><b>{t("wiz.unsure", { n: unsure.length })}</b><span className="muted">{t("wiz.unsureD")}</span></span>
-            <span className="muted">{showUnsure ? "▲" : "▼"}</span>
+            <ChevronDown className="chev" data-open={showUnsure || undefined} aria-hidden="true" />
           </button>
           {showUnsure && <KindGroups items={items} idx={unsure} onChange={onChange} />}
         </div>
