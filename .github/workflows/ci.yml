@@ -1,0 +1,60 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  rust:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Format
+        run: cargo fmt --all --check
+      - name: Clippy
+        run: cargo clippy --all-targets -- -D warnings
+      - name: Test
+        run: cargo test
+      - name: Release build (CLI)
+        run: cargo build --release -p raze-cli
+      - uses: actions/upload-artifact@v4
+        with:
+          name: raze-cli
+          path: target/release/raze.exe
+
+  desktop:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/raze-ui/package-lock.json
+      - name: Install frontend
+        working-directory: apps/raze-ui
+        run: npm ci
+      - name: Type-check and build frontend
+        working-directory: apps/raze-ui
+        run: npm run build
+      - name: Clippy (desktop)
+        run: cargo clippy -p raze-ui -- -D warnings
+      - name: Build desktop app
+        working-directory: apps/raze-ui
+        run: npx tauri build --no-bundle
+      - uses: actions/upload-artifact@v4
+        with:
+          name: raze-desktop
+          path: target/release/raze-ui.exe
