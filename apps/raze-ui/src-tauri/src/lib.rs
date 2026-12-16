@@ -825,6 +825,29 @@ async fn extension_remove(ext: raze_win::extensions::Extension) -> Res<i64> {
 // ---- hunter, library, export ---------------------------------------------------------------------
 
 /// Wait (up to 15 s) for the user to click any window; return the app that owns it.
+#[derive(Serialize)]
+struct RunningApp {
+    #[serde(flatten)]
+    process: raze_win::hunter::Running,
+    owner: Option<InstalledApp>,
+}
+
+/// Running third-party programs with the installed app each belongs to, if any.
+#[tauri::command]
+async fn running_apps(state: tauri::State<'_, State>) -> Res<Vec<RunningApp>> {
+    let apps = state.apps.lock().map_err(err)?.clone();
+    blocking(move || {
+        Ok(raze_win::hunter::running()
+            .into_iter()
+            .map(|p| {
+                let owner = apps::owner_of(&apps, std::path::Path::new(&p.exe)).cloned();
+                RunningApp { process: p, owner }
+            })
+            .collect())
+    })
+    .await
+}
+
 #[tauri::command]
 async fn hunt_window(
     state: tauri::State<'_, State>,
@@ -985,6 +1008,7 @@ pub fn run() {
             startup_set,
             startup_delete,
             orphans_scan,
+            running_apps,
             clean_folders_set,
             clean_schedule_set,
             startup_delay,

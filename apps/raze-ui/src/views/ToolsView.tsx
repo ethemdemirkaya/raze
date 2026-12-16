@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { listen } from "@tauri-apps/api/event";
-import { Crosshair, Download, FolderSearch, Eraser, Files, Flame, Hammer, MousePointerClick, Puzzle, Radar, Trash2, Undo2, Upload } from "lucide-react";
+import { Crosshair, Download, FolderSearch, RefreshCw, Eraser, Files, Flame, Hammer, MousePointerClick, Puzzle, Radar, Trash2, Undo2, Upload } from "lucide-react";
 import { api, bytes, errorText, type BrowserExtension, type Change, type DuplicateGroup, type InstallLog, type InstalledApp, type LiveBatch, type Leftover, type TraceSummary } from "../api";
 import { AppIcon, Banner, Spinner, PageHero, ErrorBanner } from "../components";
 import { ill } from "../illustrations";
@@ -139,7 +139,52 @@ function Hunter({ icons, onUninstall }: { icons: Record<string, string>; onUnins
           <button className="btn danger" onClick={() => onUninstall([hit])}>{t("apps.uninstall")}</button>
         </div>
       )}
+      <Running icons={icons} onUninstall={onUninstall} />
     </>
+  );
+}
+
+/** Tray and background programs have no window to click: list what is running instead. */
+function Running({ icons, onUninstall }: { icons: Record<string, string>; onUninstall: (apps: InstalledApp[]) => void }) {
+  const { t, lang } = useT();
+  const [list, setList] = useState<Awaited<ReturnType<typeof api.runningApps>> | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [all, setAll] = useState(false);
+  const load = async () => { setBusy(true); try { setList(await api.runningApps()); } finally { setBusy(false); } };
+  const shown = (list ?? []).filter((r) => all || r.owner);
+
+  return (
+    <div className="running">
+      <div className="row-flex">
+        <div className="grow">
+          <div className="section-title">{t("tools.running")}</div>
+          <p className="muted small">{t("tools.runningD")}</p>
+        </div>
+        {list && (
+          <label className="select-all">
+            <input type="checkbox" className="check" checked={all} onChange={(e) => setAll(e.target.checked)} />
+            {t("tools.runningAll", { n: list.length })}
+          </label>
+        )}
+        <button className="btn" onClick={load} disabled={busy}>{busy ? <Spinner /> : <RefreshCw size={15} />} {list ? t("apps.refresh") : t("tools.runningShow")}</button>
+      </div>
+      {list && (shown.length === 0 ? <p className="muted">{t("tools.runningNone")}</p> : (
+        <ul className="rows">
+          {shown.map((r) => (
+            <li key={r.exe}><div className="row-item">
+              <AppIcon src={r.owner ? icons[r.owner.id] : undefined} name={r.owner?.name ?? r.name} />
+              <span className="grow">
+                <span className="row-title">{r.owner?.name ?? r.name}{r.processes > 1 && <span className="badge">{t("tools.procs", { n: r.processes.toLocaleString(lang) })}</span>}</span>
+                <span className="row-sub mono trunc" title={r.exe}>{r.exe}</span>
+              </span>
+              {r.owner
+                ? <button className="btn danger-ghost" onClick={() => onUninstall([r.owner!])}><Trash2 /> {t("apps.uninstall")}</button>
+                : <span className="faint small">{t("tools.noOwnerShort")}</span>}
+            </div></li>
+          ))}
+        </ul>
+      ))}
+    </div>
   );
 }
 

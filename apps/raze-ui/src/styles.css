@@ -845,3 +845,9 @@ tr.row:hover .reveal, .reveal:focus-visible { opacity: 1; }
 .onboard-dots span { width: 6px; height: 6px; border-radius: 3px; background: var(--line-strong); transition: width 160ms ease; }
 .onboard-dots span[data-on] { width: 18px; background: var(--text); }
 @media (forced-colors: active) { .onboard-dots span { forced-color-adjust: none; background: GrayText; } .onboard-dots span[data-on] { background: Highlight; } }
+
+/* Hunter: running programs */
+.small { font-size: 12px; }
+.running { display: grid; gap: 10px; margin-top: 6px; padding-top: 14px; border-top: 1px solid var(--line); }
+.running .section-title { margin: 0; }
+.running p { margin: 2px 0 0; }

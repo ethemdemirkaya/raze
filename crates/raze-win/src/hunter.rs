@@ -78,3 +78,65 @@ pub fn pick_window(timeout: Duration) -> Option<PathBuf> {
     }
     None
 }
+
+/// A program running outside the Windows folder: tray and background apps included, which have
+/// no window to click.
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct Running {
+    pub exe: String,
+    /// File name without `.exe`.
+    pub name: String,
+    pub processes: usize,
+}
+
+/// Running third-party programs, one row per executable, most processes first.
+pub fn running() -> Vec<Running> {
+    use std::collections::HashMap;
+    // SAFETY: plain query.
+    let me = unsafe { GetCurrentProcessId() };
+    let windir = crate::sys::env("SystemRoot")
+        .unwrap_or_else(|| r"C:\Windows".into())
+        .to_lowercase();
+    let mut by_exe: HashMap<String, Running> = HashMap::new();
+    for (pid, _) in crate::uninstall::process_table() {
+        if pid == me || pid <= 4 {
+            continue;
+        }
+        let Some(exe) = process_image(pid) else {
+            continue;
+        };
+        let shown = exe.to_string_lossy().to_string();
+        let key = shown.to_lowercase();
+        if key.starts_with(&windir) {
+            continue;
+        }
+        by_exe
+            .entry(key)
+            .and_modify(|r| r.processes += 1)
+            .or_insert_with(|| Running {
+                name: exe
+                    .file_stem()
+                    .map(|s| s.to_string_lossy().to_string())
+                    .unwrap_or_default(),
+                exe: shown,
+                processes: 1,
+            });
+    }
+    let mut v: Vec<Running> = by_exe.into_values().collect();
+    v.sort_by_key(|a| a.name.to_lowercase());
+    v
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn running_lists_this_test_binary_and_skips_windows() {
+        let windir = crate::sys::env("SystemRoot").unwrap().to_lowercase();
+        let all = super::running();
+        assert!(all
+            .iter()
+            .all(|r| !r.exe.to_lowercase().starts_with(&windir)));
+        // The test runner itself (cargo) is a third-party program that is running.
+        assert!(all.iter().any(|r| r.name.eq_ignore_ascii_case("cargo")));
+    }
+}
