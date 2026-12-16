@@ -219,7 +219,7 @@ export function PageHero({ title, sub, art, stats, actions, children }: {
       <div className="ph-mark"><img src={art} alt="" draggable={false} /></div>
       <div className="ph-text">
         <h1>{title}</h1>
-        <p>{sub}</p>
+        <p title={sub}>{sub}</p>
       </div>
       {stats && stats.length > 0 && (
         <dl className="ph-stats">

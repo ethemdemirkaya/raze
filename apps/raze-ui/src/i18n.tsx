@@ -3,7 +3,7 @@ import { createContext, useContext, useState, type ReactNode } from "react";
 export type Lang = "tr" | "en";
 
 const tr = {
-  "apps.lead": "Bu bilgisayara kurulu her şey. Seçin, Raze kaldırsın ve arkasını temizlesin.",
+  "apps.lead": "Bu bilgisayara kurulu her şey. Seçin, Raze kaldırsın.",
   "ov.statApps": "Uygulama",
   "apps.colName": "Ad",
   "apps.filter": "Kaynak",
@@ -356,7 +356,7 @@ const tr = {
 type Key = keyof typeof tr;
 
 const en: Record<Key, string> = {
-  "apps.lead": "Everything installed on this PC. Pick one; Raze removes it and cleans up after it.",
+  "apps.lead": "Everything installed on this PC. Pick one to remove it.",
   "ov.statApps": "Apps",
   "apps.colName": "Name",
   "apps.filter": "Source",
