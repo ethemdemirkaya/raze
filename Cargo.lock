@@ -3089,7 +3089,7 @@ dependencies = [
 
 [[package]]
 name = "raze-cli"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "clap",
@@ -3106,7 +3106,7 @@ dependencies = [
 
 [[package]]
 name = "raze-core"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "chrono",
@@ -3126,14 +3126,14 @@ dependencies = [
 
 [[package]]
 name = "raze-testkit"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "tempfile",
 ]
 
 [[package]]
 name = "raze-ui"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "notify",
  "raze-core",
@@ -3151,7 +3151,7 @@ dependencies = [
 
 [[package]]
 name = "raze-win"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "chrono",
