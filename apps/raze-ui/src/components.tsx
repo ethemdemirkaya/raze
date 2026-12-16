@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
-  AlertTriangle, Check, ChevronDown, Clock, Cog, Database, File, Flame, Folder, Info, KeyRound, Link2, Rocket,
+  AlertTriangle, AppWindow, Check, ChevronDown, Clock, Cog, Database, File, Flame, Folder, Info, KeyRound, Link2, Rocket,
 } from "lucide-react";
 import { bytes, type Leftover, type TraceKind } from "./api";
 import { humanError } from "./errors";
@@ -22,12 +22,11 @@ const KIND_ICON: Record<TraceKind, typeof Folder> = {
 /** An app's real icon, or a lettered tile when Windows has none. */
 export function AppIcon({ src, name, size = 32 }: { src?: string; name: string; size?: number }) {
   if (src) return <img className="app-icon" src={src} width={size} height={size} alt="" draggable={false} />;
-  const letter = (name.match(/[\p{L}\p{N}]/u)?.[0] ?? "?").toUpperCase();
-  let h = 0;
-  for (const c of name) h = (h * 31 + c.charCodeAt(0)) % 360;
+  // No icon at all: a quiet, neutral app tile that sits well next to real icons.
   return (
-    <span className="app-icon letter" aria-hidden="true"
-      style={{ width: size, height: size, fontSize: size * 0.46, background: `hsl(${h} 30% 46%)` }}>{letter}</span>
+    <span className="app-icon generic" aria-hidden="true" title={name} style={{ width: size, height: size }}>
+      <AppWindow size={Math.round(size * 0.56)} strokeWidth={1.75} />
+    </span>
   );
 }
 
