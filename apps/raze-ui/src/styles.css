@@ -730,3 +730,8 @@ body { font-size: 14px; }
 .ph-text { min-width: 180px; }
 /* Fixed row height so the windowed list can compute positions (56 px + 2 px gap). */
 .app-row { height: 56px; margin: 1px 0; box-sizing: border-box; }
+.detail-links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.reveal { opacity: 0; }
+tr.row:hover .reveal, .reveal:focus-visible { opacity: 1; }
+.chip-btn { border: 0; gap: 5px; cursor: default; }
+.chip-btn:hover { color: var(--text); background: var(--hover); }

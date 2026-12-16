@@ -597,6 +597,12 @@ fn restore_point_start(description: String) {
     });
 }
 
+/// Show a file, folder, registry key, service or task where it lives.
+#[tauri::command]
+fn reveal(kind: String, path: String) -> Res<()> {
+    sys::reveal(&kind, &path).map_err(err)
+}
+
 #[tauri::command]
 async fn drives() -> Res<Vec<sys::Drive>> {
     blocking(|| Ok(sys::drives())).await
@@ -766,6 +772,7 @@ pub fn run() {
             clean_targets,
             settings_get,
             drives,
+            reveal,
             restore_point_start,
             settings_set,
             purge_all_backups,

@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
-  AlertTriangle, AppWindow, Check, ChevronDown, Clock, Cog, Database, File, Flame, Folder, Info, KeyRound, Link2, Rocket,
+  AlertTriangle, AppWindow, Check, ExternalLink, ChevronDown, Clock, Cog, Database, File, Flame, Folder, Info, KeyRound, Link2, Rocket,
 } from "lucide-react";
-import { bytes, type Leftover, type TraceKind } from "./api";
+import { api, bytes, type Leftover, type TraceKind } from "./api";
 import { humanError } from "./errors";
 import { useT } from "./i18n";
 import { ill } from "./illustrations";
@@ -172,6 +172,10 @@ function KindGroups({ items, idx: all, onChange }: { items: Leftover[]; idx: num
                       </td>
                       <td className="r num muted" style={{ width: 90 }}>{l.size_bytes ? bytes(l.size_bytes) : ""}</td>
                       <td style={{ width: 110 }}><Confidence value={l.confidence} /></td>
+                      <td style={{ width: 40 }}>
+                        <button className="btn sm ghost icon-only reveal" title={t("reveal.title")} aria-label={t("reveal.title")}
+                          onClick={(e) => { e.stopPropagation(); api.reveal(l.kind, l.path).catch(() => {}); }}><ExternalLink size={15} /></button>
+                      </td>
                     </tr>
                   );
                 })}

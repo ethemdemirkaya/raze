@@ -247,3 +247,52 @@ pub fn drives() -> Vec<Drive> {
     }
     out
 }
+
+/// Show an item where it lives so the user can check it before deleting:
+/// files and folders selected in Explorer, registry keys opened in Registry Editor at that key,
+/// services and tasks in their consoles.
+pub fn reveal(kind: &str, path: &str) -> std::io::Result<()> {
+    use std::process::Command;
+    match kind {
+        "file" | "folder" | "shortcut" => {
+            let p = std::path::Path::new(path);
+            if p.exists() {
+                Command::new("explorer.exe")
+                    .raw_arg(format!("/select,\"{path}\""))
+                    .spawn()?;
+            } else if let Some(parent) = p.parent().filter(|d| d.exists()) {
+                Command::new("explorer.exe").arg(parent).spawn()?;
+            } else {
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::NotFound,
+                    "not found",
+                ));
+            }
+        }
+        "registry_key" | "registry_value" | "startup" | "firewall" => {
+            // Registry Editor opens at its LastKey; set it, then start a new instance (/m).
+            let full = path
+                .replacen("HKLM\\", "HKEY_LOCAL_MACHINE\\", 1)
+                .replacen("HKCU\\", "HKEY_CURRENT_USER\\", 1)
+                .replacen("HKU\\", "HKEY_USERS\\", 1)
+                .replacen("HKCR\\", "HKEY_CLASSES_ROOT\\", 1);
+            let (k, _) = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER)
+                .create_subkey(r"Software\Microsoft\Windows\CurrentVersion\Applets\Regedit")?;
+            k.set_value("LastKey", &format!("Computer\\{full}"))?;
+            Command::new("regedit.exe").arg("/m").spawn()?;
+        }
+        "service" => {
+            Command::new("mmc.exe").arg("services.msc").spawn()?;
+        }
+        "scheduled_task" => {
+            Command::new("mmc.exe").arg("taskschd.msc").spawn()?;
+        }
+        _ => {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "nothing to show",
+            ))
+        }
+    }
+    Ok(())
+}

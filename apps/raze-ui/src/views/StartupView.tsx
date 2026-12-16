@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { ChevronDown, RefreshCw } from "lucide-react";
+import { ChevronDown, ExternalLink, RefreshCw } from "lucide-react";
 import { api, errorText, type Autorun, type StartupLocation } from "../api";
 import { Empty, Segmented, Switch, useAsync, PageHero, ErrorBanner } from "../components";
 import { ill } from "../illustrations";
@@ -92,7 +92,14 @@ export function StartupView() {
                       <span className="row-title">{displayName(a.entry.name)}</span>
                       <span className="row-sub mono trunc">{a.entry.command}</span>
                     </button>
-                    <span className="chip">{WHERE[lang][a.entry.location]}</span>
+                    <button className="chip chip-btn" title={t("reveal.title")}
+                      onClick={() => api.reveal(
+                        a.entry.location === "service" ? "service" : a.entry.location.startsWith("scheduled") ? "scheduled_task"
+                          : a.entry.location === "startup_folder" ? "file" : "registry_key",
+                        a.entry.location === "startup_folder" ? a.entry.command : a.entry.source,
+                      ).catch(() => {})}>
+                      {WHERE[lang][a.entry.location]} <ExternalLink size={12} />
+                    </button>
                     <span className="impact" title={`${a.impact.est_ms} ms`}>
                       <span className="meter" data-level={lvl}><i /><i /><i /></span>
                       <span className="impact-label">{t(`start.level.${a.impact.level}`)}</span>

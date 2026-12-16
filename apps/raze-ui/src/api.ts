@@ -175,6 +175,7 @@ export const api = {
   listApps: (includePackages = true, includeSystem = false) =>
     invoke<InstalledApp[]>("list_apps", { includePackages, includeSystem }),
   restorePointStart: (description: string) => invoke<void>("restore_point_start", { description }),
+  reveal: (kind: string, path: string) => invoke<void>("reveal", { kind, path }),
   drives: () => invoke<Drive[]>("drives"),
   settingsGet: () => invoke<Settings>("settings_get"),
   settingsSet: (settings: Settings) => invoke<void>("settings_set", { settings }),

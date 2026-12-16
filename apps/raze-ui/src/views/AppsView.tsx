@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowDown, ArrowUp, ArrowUpDown, Download, RefreshCw, Search, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, Download, FolderOpen, KeyRound, RefreshCw, Search, Trash2, X } from "lucide-react";
 import { save } from "@tauri-apps/plugin-dialog";
 import { api, bytes, sourceLabel, type InstalledApp } from "../api";
 import { AppIcon, Empty, PageHero, Segmented, Spinner } from "../components";
@@ -253,6 +253,18 @@ function Detail({ app, icon, onUninstall }: { app: InstalledApp; icon?: string; 
       </div>
       <button className="btn danger lg wide" onClick={() => onUninstall([app])}><Trash2 /> {t("apps.uninstall")}</button>
       <p className="faint" style={{ fontSize: 12, margin: "14px 0" }}>{t("apps.how")}</p>
+      <div className="detail-links">
+        {app.install_location && (
+          <button className="btn sm" onClick={() => api.reveal("folder", app.install_location!.replace(/\\+$/, "")).catch(() => {})}>
+            <FolderOpen size={14} /> {t("reveal.folder")}
+          </button>
+        )}
+        {app.source.kind === "registry" && app.source.key && (
+          <button className="btn sm" onClick={() => api.reveal("registry_key", (app.source as { key: string }).key).catch(() => {})}>
+            <KeyRound size={14} /> {t("reveal.registry")}
+          </button>
+        )}
+      </div>
       <details className="tech">
         <summary>{t("apps.details")}</summary>
         <dl className="kv selectable">
