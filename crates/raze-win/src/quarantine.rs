@@ -295,7 +295,14 @@ fn remove_one(
                     file: file.to_string_lossy().into(),
                 };
             }
-            reg::delete_tree(&item.path).map_err(|e| format!("failed: {e}"))?;
+            if let Err(first) = reg::delete_tree(&item.path) {
+                // Keys locked down by an installer or owned by TrustedInstaller: take them over.
+                if !sys::is_elevated() {
+                    return Err(format!("failed: {first} (run elevated to force)"));
+                }
+                sys::seize_key_tree(&item.path).map_err(|e| format!("failed: {first}; {e}"))?;
+                reg::delete_tree(&item.path).map_err(|e| format!("failed: {e}"))?;
+            }
             Ok(("removed".into(), restore))
         }
         TraceKind::RegistryValue | TraceKind::Startup | TraceKind::Firewall => {

@@ -149,25 +149,184 @@ pub fn delete_on_reboot(path: &std::path::Path) -> std::io::Result<()> {
 /// Take ownership of a locked or TrustedInstaller-owned path and grant Administrators full
 /// control, so it can be removed. Needs elevation.
 pub fn take_ownership(path: &std::path::Path, recursive: bool) -> std::io::Result<()> {
-    let p = path.to_string_lossy().to_string();
-    let mut args = vec!["/F", p.as_str(), "/A"];
-    if recursive {
-        args.extend(["/R", "/D", "Y"]);
-    }
-    let (ok, out) = run_capture("takeown.exe", &args)?;
-    if !ok {
-        return Err(std::io::Error::other(out));
-    }
-    // S-1-5-32-544 is BUILTIN\Administrators, which avoids localised group names.
-    let mut args = vec![p.as_str(), "/grant", "*S-1-5-32-544:F"];
-    if recursive {
-        args.extend(["/T", "/C"]);
-    }
-    let (ok, out) = run_capture("icacls.exe", &args)?;
-    if !ok {
-        return Err(std::io::Error::other(out));
+    let n = if recursive {
+        seize_tree(path)?
+    } else {
+        seize(&Seizable::Path(path)).map(|_| 1)?
+    };
+    if n == 0 {
+        return Err(std::io::Error::other("could not take ownership"));
     }
     Ok(())
+}
+
+/// Something whose owner and permissions Raze can reset.
+pub enum Seizable<'a> {
+    Path(&'a std::path::Path),
+    /// `HKLM\...`, `HKCU\...`, `HKU\...` or `HKCR\...`.
+    RegKey(&'a str),
+}
+
+/// Enable a privilege the elevated token holds but keeps off by default.
+fn enable_privilege(name: &str) -> windows::core::Result<()> {
+    use windows::core::HSTRING;
+    use windows::Win32::Foundation::{CloseHandle, HANDLE, LUID};
+    use windows::Win32::Security::{
+        AdjustTokenPrivileges, LookupPrivilegeValueW, LUID_AND_ATTRIBUTES, SE_PRIVILEGE_ENABLED,
+        TOKEN_ADJUST_PRIVILEGES, TOKEN_PRIVILEGES, TOKEN_QUERY,
+    };
+    use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
+    // SAFETY: the token handle is checked and closed; every pointer outlives its call.
+    unsafe {
+        let mut token = HANDLE::default();
+        OpenProcessToken(
+            GetCurrentProcess(),
+            TOKEN_ADJUST_PRIVILEGES | TOKEN_QUERY,
+            &mut token,
+        )?;
+        let mut luid = LUID::default();
+        let r = LookupPrivilegeValueW(None, &HSTRING::from(name), &mut luid).and_then(|_| {
+            let tp = TOKEN_PRIVILEGES {
+                PrivilegeCount: 1,
+                Privileges: [LUID_AND_ATTRIBUTES {
+                    Luid: luid,
+                    Attributes: SE_PRIVILEGE_ENABLED,
+                }],
+            };
+            AdjustTokenPrivileges(token, false, Some(&tp), 0, None, None)
+        });
+        let _ = CloseHandle(token);
+        r
+    }
+}
+
+/// Make BUILTIN\Administrators the owner of one file, folder or registry key and give it full
+/// control. With the take-ownership and restore privileges this works on items owned by
+/// TrustedInstaller or locked down by an installer, which is what forced removal needs.
+pub fn seize(target: &Seizable) -> std::io::Result<()> {
+    use windows::core::{HSTRING, PWSTR};
+    use windows::Win32::Foundation::{LocalFree, ERROR_SUCCESS, GENERIC_ALL, HLOCAL};
+    use windows::Win32::Security::Authorization::{
+        SetEntriesInAclW, SetNamedSecurityInfoW, EXPLICIT_ACCESS_W, NO_MULTIPLE_TRUSTEE,
+        SET_ACCESS, SE_FILE_OBJECT, SE_REGISTRY_KEY, TRUSTEE_IS_GROUP, TRUSTEE_IS_SID, TRUSTEE_W,
+    };
+    use windows::Win32::Security::{
+        CreateWellKnownSid, WinBuiltinAdministratorsSid, ACL, DACL_SECURITY_INFORMATION,
+        OWNER_SECURITY_INFORMATION, PSID, SUB_CONTAINERS_AND_OBJECTS_INHERIT,
+    };
+
+    for p in [
+        "SeTakeOwnershipPrivilege",
+        "SeRestorePrivilege",
+        "SeBackupPrivilege",
+    ] {
+        let _ = enable_privilege(p);
+    }
+    let (name, kind) = match target {
+        Seizable::Path(p) => (p.to_string_lossy().to_string(), SE_FILE_OBJECT),
+        Seizable::RegKey(k) => {
+            let (hive, rest) = k.split_once('\\').unwrap_or((k, ""));
+            let root = match hive.to_ascii_uppercase().as_str() {
+                "HKLM" | "HKEY_LOCAL_MACHINE" => "MACHINE",
+                "HKCU" | "HKEY_CURRENT_USER" => "CURRENT_USER",
+                "HKU" | "HKEY_USERS" => "USERS",
+                "HKCR" | "HKEY_CLASSES_ROOT" => "CLASSES_ROOT",
+                other => return Err(std::io::Error::other(format!("unknown hive {other}"))),
+            };
+            (format!("{root}\\{rest}"), SE_REGISTRY_KEY)
+        }
+    };
+    let wname = HSTRING::from(name.as_str());
+    let mut sid_buf = [0u8; 68];
+    let mut sid_len = sid_buf.len() as u32;
+    // SAFETY: the SID buffer is large enough for any well-known SID and lives until the end of
+    // this function; the ACL from SetEntriesInAclW is freed with LocalFree.
+    unsafe {
+        let sid = PSID(sid_buf.as_mut_ptr().cast());
+        CreateWellKnownSid(WinBuiltinAdministratorsSid, None, sid, &mut sid_len)
+            .map_err(std::io::Error::other)?;
+        let e = SetNamedSecurityInfoW(
+            &wname,
+            kind,
+            OWNER_SECURITY_INFORMATION,
+            sid,
+            None,
+            None,
+            None,
+        );
+        if e != ERROR_SUCCESS {
+            return Err(std::io::Error::from_raw_os_error(e.0 as i32));
+        }
+        let access = EXPLICIT_ACCESS_W {
+            grfAccessPermissions: GENERIC_ALL.0,
+            grfAccessMode: SET_ACCESS,
+            grfInheritance: SUB_CONTAINERS_AND_OBJECTS_INHERIT,
+            Trustee: TRUSTEE_W {
+                pMultipleTrustee: std::ptr::null_mut(),
+                MultipleTrusteeOperation: NO_MULTIPLE_TRUSTEE,
+                TrusteeForm: TRUSTEE_IS_SID,
+                TrusteeType: TRUSTEE_IS_GROUP,
+                ptstrName: PWSTR(sid.0.cast()),
+            },
+        };
+        let mut acl: *mut ACL = std::ptr::null_mut();
+        let e = SetEntriesInAclW(Some(&[access]), None, &mut acl);
+        if e != ERROR_SUCCESS {
+            return Err(std::io::Error::from_raw_os_error(e.0 as i32));
+        }
+        let e = SetNamedSecurityInfoW(
+            &wname,
+            kind,
+            DACL_SECURITY_INFORMATION,
+            None,
+            None,
+            Some(acl),
+            None,
+        );
+        let _ = LocalFree(HLOCAL(acl.cast()));
+        if e != ERROR_SUCCESS {
+            return Err(std::io::Error::from_raw_os_error(e.0 as i32));
+        }
+    }
+    Ok(())
+}
+
+/// [`seize`] a folder and everything inside it, parents first so children become reachable.
+/// Returns how many entries were seized.
+pub fn seize_tree(root: &std::path::Path) -> std::io::Result<usize> {
+    seize(&Seizable::Path(root))?;
+    let mut n = 1;
+    if root.is_dir() {
+        for e in walkdir::WalkDir::new(root)
+            .min_depth(1)
+            .follow_links(false)
+            .into_iter()
+            .flatten()
+        {
+            if seize(&Seizable::Path(e.path())).is_ok() {
+                n += 1;
+            }
+            if let Ok(m) = e.metadata() {
+                let mut perm = m.permissions();
+                if perm.readonly() {
+                    #[allow(clippy::permissions_set_readonly_false)]
+                    perm.set_readonly(false);
+                    let _ = std::fs::set_permissions(e.path(), perm);
+                }
+            }
+        }
+    }
+    Ok(n)
+}
+
+/// [`seize`] a registry key and all of its subkeys, parents first.
+pub fn seize_key_tree(key: &str) -> std::io::Result<usize> {
+    seize(&Seizable::RegKey(key))?;
+    let mut n = 1;
+    for sub in crate::reg::subkeys(key) {
+        n += seize_key_tree(&format!("{key}\\{sub}")).unwrap_or(0);
+    }
+    Ok(n)
 }
 
 /// Where Raze keeps its own data. Portable mode (a `raze.portable` file next to the executable)
@@ -306,4 +465,58 @@ pub fn reveal(kind: &str, path: &str) -> std::io::Result<()> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod seize_live {
+    use super::*;
+
+    fn ps(script: &str) {
+        let ok = std::process::Command::new("powershell")
+            .args(["-NoProfile", "-Command", script])
+            .status()
+            .map(|s| s.success())
+            .unwrap_or(false);
+        assert!(ok, "setup failed: {script}");
+    }
+
+    /// Locks a folder to TrustedInstaller and a key to read-only, then removes both.
+    /// Needs an elevated shell: `cargo test -p raze-win seize_locked -- --ignored`.
+    #[test]
+    #[ignore]
+    fn seize_locked_folder_and_key() {
+        assert!(is_elevated(), "run from an elevated shell");
+        let dir = std::env::temp_dir().join("raze-seize-test");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("inner")).unwrap();
+        std::fs::write(dir.join("inner").join("f.txt"), b"x").unwrap();
+        let d = dir.display();
+        // TrustedInstaller owns it; only TrustedInstaller may write; everyone else reads.
+        ps(&format!(
+            "icacls '{d}' /setowner 'NT SERVICE\\TrustedInstaller' /T /C /Q | Out-Null; \
+             icacls '{d}' /inheritance:r /grant:r '*S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464:(OI)(CI)F' '*S-1-1-0:(OI)(CI)R' /T /C /Q | Out-Null"
+        ));
+        assert!(
+            std::fs::remove_dir_all(&dir).is_err(),
+            "folder should be locked"
+        );
+        assert!(seize_tree(&dir).unwrap() >= 3);
+        std::fs::remove_dir_all(&dir).unwrap();
+
+        let key = r"HKLM\SOFTWARE\RazeSeizeTest";
+        ps(
+            r"$k='HKLM:\SOFTWARE\RazeSeizeTest'; New-Item -Path $k\Sub -Force | Out-Null;
+             $acl = Get-Acl $k; $acl.SetAccessRuleProtection($true, $false);
+             foreach ($r in @($acl.Access)) { [void]$acl.RemoveAccessRule($r) };
+             $acl.AddAccessRule((New-Object Security.AccessControl.RegistryAccessRule('Everyone','ReadKey','ContainerInherit','None','Allow')));
+             Set-Acl $k $acl",
+        );
+        assert!(
+            crate::reg::delete_tree(key).is_err(),
+            "key should be locked"
+        );
+        assert!(seize_key_tree(key).unwrap() >= 2);
+        crate::reg::delete_tree(key).unwrap();
+        assert!(!crate::reg::exists(key));
+    }
 }
