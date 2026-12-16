@@ -8,7 +8,7 @@ use raze_core::leftover::Leftover;
 use raze_core::model::{Depth, InstalledApp};
 use raze_core::report::Report;
 use raze_core::shred::Method;
-use raze_core::snapshot::{Change, Snapshot};
+use raze_core::snapshot::Change;
 use raze_win::apps::{self, ListOptions};
 use raze_win::quarantine::{self, Disposal};
 use raze_win::{cleaners, leftovers, ops, startup, sys, trace, uninstall};
@@ -17,8 +17,9 @@ use serde::{Deserialize, Serialize};
 #[derive(Default)]
 struct State {
     apps: Mutex<Vec<InstalledApp>>,
-    /// Pending install trace: (trace id, before-snapshot).
-    trace: Mutex<Option<(i64, Snapshot)>>,
+    /// Pending install trace id. Its before-snapshot (millions of entries) waits on disk, not in
+    /// memory, until the trace finishes.
+    trace: Mutex<Option<i64>>,
     /// Live file watcher while a trace runs; dropping it stops the event stream.
     watcher: Mutex<Option<notify::RecommendedWatcher>>,
 }
@@ -571,6 +572,13 @@ async fn purge_backup(id: i64) -> Res<()> {
 
 // ---- install tracing ---------------------------------------------------------------------------
 
+/// Where a pending trace's before-snapshot waits.
+fn pending_snapshot(id: i64) -> std::path::PathBuf {
+    sys::data_dir()
+        .join("traces")
+        .join(format!("pending-{id}.json"))
+}
+
 /// Sends snapshot progress to the UI as "trace-progress", at most every 150 ms.
 fn progress_emitter(app: tauri::AppHandle) -> impl Fn(trace::CaptureProgress) + Sync {
     use tauri::Emitter;
@@ -593,19 +601,20 @@ async fn trace_begin(
 ) -> Res<i64> {
     let installer_path = installer.clone();
     let emitter = app.clone();
-    let (id, snap) = blocking(move || {
+    let id = blocking(move || {
         let j = ops::open_journal().map_err(err)?;
         let snap = trace::capture_with(&trace::Scope::default(), &progress_emitter(emitter));
         let id = j
             .begin_trace(&label, installer.as_deref(), None)
             .map_err(err)?;
-        Ok((id, snap))
+        trace::save(&snap, &pending_snapshot(id)).map_err(err)?;
+        Ok(id)
     })
     .await?;
     // Watch first, then launch, so the stream shows the installer from its first write.
     let watcher = start_watcher(app).ok();
     *state.watcher.lock().map_err(err)? = watcher;
-    *state.trace.lock().map_err(err)? = Some((id, snap));
+    *state.trace.lock().map_err(err)? = Some(id);
     if let Some(path) = installer_path {
         let started = std::process::Command::new(&path).spawn();
         if let Err(e) = started {
@@ -631,11 +640,14 @@ async fn trace_finish(
         .take()
         .ok_or("no trace in progress")?;
     blocking(move || {
-        let (id, before) = pending;
+        let id = pending;
+        let file = pending_snapshot(id);
+        let before = trace::load(&file).map_err(err)?;
         let delta =
             trace::diff_against_with(&before, &trace::Scope::default(), &progress_emitter(app));
         let mut j = ops::open_journal().map_err(err)?;
         let linked = ops::record_trace(&mut j, id, &delta).map_err(err)?;
+        let _ = std::fs::remove_file(&file);
         let roots = delta.roots().into_iter().cloned().collect();
         Ok((id, roots, linked))
     })
@@ -644,7 +656,7 @@ async fn trace_finish(
 
 #[tauri::command]
 fn trace_pending(state: tauri::State<'_, State>) -> Res<Option<i64>> {
-    Ok(state.trace.lock().map_err(err)?.as_ref().map(|(id, _)| *id))
+    Ok(*state.trace.lock().map_err(err)?)
 }
 
 #[tauri::command]
