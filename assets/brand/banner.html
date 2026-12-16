@@ -1,0 +1,34 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><style>
+  html,body{margin:0;width:1600px;height:640px;overflow:hidden;background:#0d0d10;font-family:"Segoe UI Variable Display","Segoe UI",system-ui,sans-serif}
+  .wrap{position:relative;width:1600px;height:640px;
+    background:radial-gradient(900px 520px at 78% 40%, rgba(229,72,77,.16), transparent 60%),
+               radial-gradient(700px 500px at 10% 110%, rgba(255,255,255,.05), transparent 60%), #0d0d10}
+  .grid{position:absolute;inset:0;background-image:linear-gradient(rgba(255,255,255,.035) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.035) 1px,transparent 1px);background-size:48px 48px;mask-image:radial-gradient(800px 500px at 70% 50%,#000,transparent)}
+  .text{position:absolute;left:110px;top:150px;width:720px;color:#ececef}
+  .brand{display:flex;align-items:center;gap:22px}
+  .brand svg{width:92px;height:92px}
+  .brand b{font-size:96px;font-weight:700;letter-spacing:-4px;line-height:1}
+  .tag{margin-top:30px;font-size:44px;font-weight:650;letter-spacing:-1px}
+  .tag span{color:#f0575c}
+  .sub{margin-top:18px;font-size:23px;line-height:1.45;color:#a1a1a9;max-width:640px}
+  .pills{margin-top:30px;display:flex;gap:10px}
+  .pills i{font-style:normal;font-size:16px;color:#cfcfd6;padding:7px 14px;border:1px solid #2c2c33;border-radius:999px;background:#151519}
+  .art{position:absolute;filter:drop-shadow(0 30px 40px rgba(0,0,0,.55))}
+  .a1{right:330px;top:70px;width:330px}
+  .a2{right:70px;top:150px;width:300px}
+  .a3{right:250px;top:330px;width:290px}
+</style></head><body><div class="wrap"><div class="grid"></div>
+  <div class="text">
+    <div class="brand">
+      <svg viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#ececef"/><path d="M128 128H368L128 368Z" fill="#0d0d10"/><path d="M400 192V400H192Z" fill="#e5484d"/></svg>
+      <b>raze</b>
+    </div>
+    <div class="tag">Leave <span>nothing</span> standing.</div>
+    <div class="sub">The Windows uninstaller that removes the app <em>and</em> every trace it left behind, shows you why each trace is there, and lets you undo all of it.</div>
+    <div class="pills"><i>Rust + Tauri</i><i>Zero telemetry</i><i>Undo everything</i><i>Türkçe · English</i></div>
+  </div>
+  <img class="art a1" src="../illustrations/wizard-uninstall.png">
+  <img class="art a2" src="../illustrations/wizard-scan.png">
+  <img class="art a3" src="../illustrations/wizard-done.png">
+</div></body></html>
