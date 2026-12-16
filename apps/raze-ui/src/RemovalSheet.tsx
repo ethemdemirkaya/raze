@@ -6,8 +6,9 @@ import {
 } from "./api";
 import { ArtDepth } from "./art";
 import { ill } from "./illustrations";
-import { AppIcon, Banner, LeftoverReview, Spinner } from "./components";
+import { AppIcon, Banner, LeftoverReview, Spinner, ErrorBanner } from "./components";
 import { useConfirm } from "./confirm";
+import { outcomeText } from "./errors";
 import { Select } from "./Select";
 import { useT, type TKey } from "./i18n";
 
@@ -31,7 +32,7 @@ const DEPTHS: { value: Depth; level: 0 | 1 | 2; title: TKey; desc: TKey }[] = [
 ];
 
 export function RemovalSheet(props: Props) {
-  const { t } = useT();
+  const { t, lang } = useT();
   const confirm = useConfirm();
   const queue = props.mode === "uninstall" ? props.apps : [props.app];
   const batch = queue.length > 1;
@@ -182,7 +183,7 @@ export function RemovalSheet(props: Props) {
         </div>
 
         <div className="sheet-body">
-          {error && <Banner kind="error">{error}</Banner>}
+          {error && <ErrorBanner error={error} />}
 
           {step === "confirm" && (
             <div className="stack">
@@ -239,7 +240,19 @@ export function RemovalSheet(props: Props) {
               <img className="phase-img pop" src={ill.done} alt="" draggable={false} />
               <b>{t("wiz.doneTitle")}</b>
               <span>{t("wiz.doneD", { n: result.report.totals.removed, size: bytes(freed) })}</span>
-              {result.report.totals.failed > 0 && <span className="muted">{t("wiz.doneFailed", { n: result.report.totals.failed })}</span>}
+              {result.report.totals.failed > 0 && (
+                <>
+                  <span className="muted">{t("wiz.doneFailed", { n: result.report.totals.failed })}</span>
+                  <ul className="failed-list">
+                    {result.report.items.filter((i) => i.outcome && !["removed", "shredded", "already gone"].includes(i.outcome)).slice(0, 8).map((i) => (
+                      <li key={i.path + (i.value ?? "")}>
+                        <span className="mono trunc">{i.path}{i.value ? ` → ${i.value}` : ""}</span>
+                        <span className="why">{outcomeText(i.outcome!, lang)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
               {disposalKind === "backup" && <span className="muted">{t("wiz.doneBackup")}</span>}
             </div>
           )}

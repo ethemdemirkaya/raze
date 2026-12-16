@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { save } from "@tauri-apps/plugin-dialog";
 import { Brush, Download, MoreHorizontal, Puzzle, RefreshCw, Trash2, Undo2, Hammer, History as HistoryIcon } from "lucide-react";
 import { api, bytes, errorText, type Operation } from "../api";
-import { Banner, Empty, useAsync, PageHero } from "../components";
+import { Empty, useAsync, PageHero, ErrorBanner } from "../components";
 import { useConfirm } from "../confirm";
 import { useT } from "../i18n";
 import { ill } from "../illustrations";
@@ -98,7 +98,7 @@ export function HistoryView({ toast }: { toast: (msg: string) => void }) {
         actions={<button className="btn" onClick={reload}><RefreshCw /> {t("apps.refresh")}</button>} />
 
       <div className="page-body">
-        {error && <Banner kind="error"><span style={{ whiteSpace: "pre-wrap" }}>{error}</span></Banner>}
+        {error && <ErrorBanner error={error} />}
 
         {previews > 0 && (
           <div className="filter-line">

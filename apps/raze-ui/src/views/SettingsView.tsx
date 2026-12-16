@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { FolderOpen } from "lucide-react";
 import { api, bytes, errorText, type Depth, type Env, type Settings } from "../api";
-import { Banner, Segmented, Switch, PageHero } from "../components";
+import { Segmented, Switch, PageHero, ErrorBanner } from "../components";
 import { ill } from "../illustrations";
 import { countSkippedConfirmations, resetConfirmations, useConfirm } from "../confirm";
 import { Select } from "../Select";
@@ -42,7 +42,7 @@ export function SettingsView({ env, toast }: { env: Env | null; toast: (msg: str
     <div className="page">
       <PageHero title={t("set.title")} sub={t("set.sub")} art={ill.settingsHero} />
       <div className="page-body">
-        {error && <Banner kind="error">{error}</Banner>}
+        {error && <ErrorBanner error={error} />}
         {s && (
           <>
             <section className="block">

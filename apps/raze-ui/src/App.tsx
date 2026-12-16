@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { Boxes, Brush, LayoutDashboard, Command, History, Rocket, Settings as SettingsIcon, ShieldCheck, Trash2, Wrench } from "lucide-react";
 import { api, bytes, errorText, type Depth, type Drive, type Env, type InstalledApp, type Leftover } from "./api";
-import { AppIcon, Banner, Logo } from "./components";
+import { AppIcon, Logo, ErrorBanner } from "./components";
 import { useConfirm } from "./confirm";
 import { ill } from "./illustrations";
 import { useT, type TKey } from "./i18n";
@@ -157,7 +157,7 @@ export default function App() {
       </nav>
 
       <main className="main">
-        {error && <div style={{ padding: "12px 24px 0" }}><Banner kind="error">{error}</Banner></div>}
+        {error && <div style={{ padding: "12px 24px 0" }}><ErrorBanner error={error} /></div>}
         {view === "overview" && <OverviewView env={env} apps={apps} icons={icons} go={setView} onUninstall={uninstall} />}
         {view === "apps" && <AppsView apps={apps} icons={icons} loading={loading} onRefresh={load} onUninstall={uninstall} focusSearch={focusSearch} toast={toast} />}
         {view === "cleaner" && <CleanerView env={env} toast={toast} />}

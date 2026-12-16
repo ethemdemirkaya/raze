@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Eraser, Globe, Lock, RefreshCw, Trash } from "lucide-react";
 import { api, bytes, errorText, type CleanTarget, type Env, type TargetSummary } from "../api";
-import { Banner, Spinner, PageHero } from "../components";
+import { Banner, Spinner, PageHero, ErrorBanner } from "../components";
 import { ill } from "../illustrations";
 import { useConfirm } from "../confirm";
 import { useT, type TKey } from "../i18n";
@@ -99,7 +99,7 @@ export function CleanerView({ env, toast }: { env: Env | null; toast: (msg: stri
             {result.failed ? t("clean.skipped", { n: result.failed }) : ""}
           </Banner>
         )}
-        {error && <Banner kind="error">{error}</Banner>}
+        {error && <ErrorBanner error={error} />}
 
         {GROUPS.map((g) => {
           const rows = rowsOf(g.id);

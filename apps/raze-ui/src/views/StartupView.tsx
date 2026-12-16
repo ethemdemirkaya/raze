@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { ChevronDown, RefreshCw } from "lucide-react";
 import { api, errorText, type Autorun, type StartupLocation } from "../api";
-import { Banner, Empty, Segmented, Switch, useAsync, PageHero } from "../components";
+import { Empty, Segmented, Switch, useAsync, PageHero, ErrorBanner } from "../components";
 import { ill } from "../illustrations";
 import { displayName } from "../names";
 import { useT, type Lang } from "../i18n";
@@ -70,7 +70,7 @@ export function StartupView() {
         actions={<button className="btn" onClick={list.reload} disabled={list.loading}><RefreshCw /> {t("apps.refresh")}</button>} />
 
       <div className="page-body">
-        {error && <Banner kind="error">{error}</Banner>}
+        {error && <ErrorBanner error={error} />}
 
         <div className="filter-line">
           <Segmented label={t("start.filter")} value={filter} onChange={setFilter} options={[

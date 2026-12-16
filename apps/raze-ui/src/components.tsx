@@ -3,6 +3,7 @@ import {
   AlertTriangle, Check, ChevronDown, Clock, Cog, Database, File, Flame, Folder, Info, KeyRound, Link2, Rocket,
 } from "lucide-react";
 import { bytes, type Leftover, type TraceKind } from "./api";
+import { humanError } from "./errors";
 import { useT } from "./i18n";
 import { ill } from "./illustrations";
 
@@ -234,5 +235,17 @@ export function PageHero({ title, sub, art, stats, actions, children }: {
       {actions && <div className="ph-actions">{actions}</div>}
       {children}
     </header>
+  );
+}
+
+/** An error, in the user's language, with the raw cause tucked into a detail line. */
+export function ErrorBanner({ error }: { error: unknown }) {
+  const { lang } = useT();
+  const h = humanError(error, lang);
+  return (
+    <Banner kind="error">
+      <div>{h.text}</div>
+      {h.detail && <div className="err-detail mono">{h.detail}</div>}
+    </Banner>
   );
 }

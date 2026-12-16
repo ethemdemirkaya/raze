@@ -3,7 +3,7 @@ import { open, save } from "@tauri-apps/plugin-dialog";
 import { listen } from "@tauri-apps/api/event";
 import { Crosshair, Download, Eraser, Files, Flame, Hammer, MousePointerClick, Puzzle, Radar, Trash2, Undo2, Upload } from "lucide-react";
 import { api, bytes, errorText, type BrowserExtension, type Change, type DuplicateGroup, type InstallLog, type InstalledApp, type LiveBatch, type Leftover, type TraceSummary } from "../api";
-import { AppIcon, Banner, Spinner, PageHero } from "../components";
+import { AppIcon, Banner, Spinner, PageHero, ErrorBanner } from "../components";
 import { ill } from "../illustrations";
 import { useConfirm } from "../confirm";
 import { useT } from "../i18n";
@@ -79,7 +79,7 @@ function Wipe({ toast }: { toast: (msg: string) => void }) {
   }
   return (
     <>
-      {error && <Banner kind="error">{error}</Banner>}
+      {error && <ErrorBanner error={error} />}
       <div className="row-flex">
         <label className="field">
           <span>{t("tools.volume")}</span>
@@ -164,7 +164,7 @@ function Forced({ onReview }: { onReview: Review }) {
 
   return (
     <>
-      {error && <Banner kind="error">{error}</Banner>}
+      {error && <ErrorBanner error={error} />}
       <div className="row-flex">
         <input className="input grow" placeholder={t("tools.name")} value={name} onChange={(e) => setName(e.target.value)} aria-label={t("tools.name")} />
         <input className="input grow" placeholder={t("tools.pub")} value={publisher} onChange={(e) => setPublisher(e.target.value)} aria-label={t("tools.pub")} />
@@ -254,7 +254,7 @@ function Trace({ onReview }: { onReview: Review }) {
 
   return (
     <>
-      {error && <Banner kind="error">{error}</Banner>}
+      {error && <ErrorBanner error={error} />}
       {pending == null ? (
         <>
           <div className="row-flex">
@@ -355,7 +355,7 @@ function Extensions({ toast }: { toast: (msg: string) => void }) {
 
   return (
     <>
-      {error && <Banner kind="error">{error}</Banner>}
+      {error && <ErrorBanner error={error} />}
       <input className="input" placeholder={t("tools.extSearch")} value={q} onChange={(e) => setQ(e.target.value)} aria-label={t("tools.extSearch")} />
       {list === null ? <Spinner /> : !shown.length ? <p className="footnote">{t("tools.extNone")}</p> : browsers.map((b) => (
         <div key={b}>
@@ -408,7 +408,7 @@ function Shredder({ toast }: { toast: (msg: string) => void }) {
 
   return (
     <>
-      {error && <Banner kind="error">{error}</Banner>}
+      {error && <ErrorBanner error={error} />}
       {paths.map((p) => (
         <div key={p} className="row-flex mono"><span className="grow trunc">{p}</span><button className="btn sm ghost" onClick={() => setPaths(paths.filter((x) => x !== p))}>{t("tools.remove")}</button></div>
       ))}
