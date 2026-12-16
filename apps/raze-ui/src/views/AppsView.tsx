@@ -27,6 +27,12 @@ export function AppsView({ apps, icons, loading, onRefresh, onUninstall, focusSe
 
   useEffect(() => { if (focusSearch) searchRef.current?.focus(); }, [focusSearch]);
 
+  // Dev preview only: `?select=<n>` opens the detail of the n-th app.
+  useEffect(() => {
+    const n = import.meta.env.DEV ? new URLSearchParams(location.search).get("select") : null;
+    if (n != null && apps[Number(n)]) setSelectedId(apps[Number(n)].id);
+  }, [apps]);
+
   const shown = useMemo(() => {
     const needle = q.trim().toLocaleLowerCase(lang);
     const list = apps.filter((a) =>

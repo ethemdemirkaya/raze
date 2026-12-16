@@ -8,7 +8,7 @@ const apps = [
   ["7-Zip 25.00 (x64)", "Igor Pavlov", "25.00", 5_800_000],
   ["Visual Studio Code", "Microsoft Corporation", "1.96.2", 412_000_000],
   ["Brave", "Brave Software Inc", "159.1.101.63", 591_000_000],
-  ["Cisco Packet Tracer 9.0.1 64Bit", "Cisco Systems, Inc.", "9.0.1.858", 748_000_000],
+  ["Obsidian", "Obsidian.md", "1.7.7", 412_000_000],
   ["Adobe Illustrator 2025", "Adobe Inc.", "29.3.1", 4_700_000_000],
 ].map(([name, publisher, version, size], i) => ({
   id: `win32:HKLM:x64:${i}`, name, publisher, version, size_bytes: size, install_date: "2026-11-0" + (i + 1),
@@ -21,7 +21,7 @@ const target = (id: string, group: string, label: string, detail: string, items:
   ({ target: { id, group, label, detail, opt_in, needs_admin }, items, bytes });
 
 const fixtures: Record<string, unknown> = {
-  environment: { elevated: false, portable: false, data_dir: "C:\\Users\\u\\AppData\\Local\\Raze", version: "0.1.0" },
+  environment: { elevated: true, portable: false, data_dir: "C:\\Users\\u\\AppData\\Local\\Raze", version: "0.1.0" },
   list_apps: apps,
   app_icons: {},
   clean_scan: [
@@ -45,7 +45,7 @@ const fixtures: Record<string, unknown> = {
     target("event-logs", "privacy", "Event logs", "", 3, 0, true, true),
   ],
   startup_list: [
-    ["Brave Güncelleme Hizmeti (brave)", "service", 720, "high", true, "\"C:\\Program Files (x86)\\BraveSoftware\\Update\\BraveUpdate.exe\" /svc"],
+    ["Brave Update Service (brave)", "service", 720, "high", true, "\"C:\\Program Files (x86)\\BraveSoftware\\Update\\BraveUpdate.exe\" /svc"],
     ["Microsoft Edge Update Service", "service", 720, "medium", true, "\"C:\\Program Files (x86)\\Microsoft\\EdgeUpdate\\MicrosoftEdgeUpdate.exe\" /svc"],
     ["Discord", "run_key_user", 1080, "high", true, "C:\\Users\\u\\AppData\\Local\\Discord\\Update.exe --processStart Discord.exe"],
     ["Steam", "run_key_user", 610, "medium", false, "\"C:\\Program Files (x86)\\Steam\\steam.exe\" -silent"],
@@ -57,17 +57,17 @@ const fixtures: Record<string, unknown> = {
     impact: { est_ms: ms, level, factors: ["base cost of a logon process", "Squirrel updater (+600 ms)"] },
   })),
   operations: [
-    { id: 9, kind: "uninstall", app_id: "a", app_name: "CapCut", started_at: day(0, 4), finished_at: null, status: "ok", dry_run: false, bytes_reclaimed: 1_240_000_000, items_removed: 7, backup_dir: "x" },
+    { id: 9, kind: "uninstall", app_id: "a", app_name: "Slack", started_at: day(0, 4), finished_at: null, status: "ok", dry_run: false, bytes_reclaimed: 1_240_000_000, items_removed: 7, backup_dir: "x" },
     { id: 8, kind: "clean", app_id: null, app_name: "clean: user-temp, crash-dumps, thumbnail-cache", started_at: day(0, 3), finished_at: null, status: "partial", dry_run: false, bytes_reclaimed: 18_300_000_000, items_removed: 3911, backup_dir: null },
-    { id: 7, kind: "uninstall", app_id: "b", app_name: "Cisco Packet Tracer 8.2.0 64Bit", started_at: day(0, 1), finished_at: null, status: "failed", dry_run: false, bytes_reclaimed: 0, items_removed: 0, backup_dir: "x" },
-    { id: 6, kind: "uninstall", app_id: "c", app_name: "Antigravity Manager", started_at: day(1, 22), finished_at: null, status: "undone", dry_run: false, bytes_reclaimed: 7_600_000, items_removed: 3, backup_dir: "x" },
+    { id: 7, kind: "uninstall", app_id: "b", app_name: "Old Java runtime", started_at: day(0, 1), finished_at: null, status: "failed", dry_run: false, bytes_reclaimed: 0, items_removed: 0, backup_dir: "x" },
+    { id: 6, kind: "uninstall", app_id: "c", app_name: "Toolbar Helper", started_at: day(1, 22), finished_at: null, status: "undone", dry_run: false, bytes_reclaimed: 7_600_000, items_removed: 3, backup_dir: "x" },
     { id: 5, kind: "uninstall", app_id: "d", app_name: "Test App", started_at: day(1, 20), finished_at: null, status: "ok", dry_run: true, bytes_reclaimed: 0, items_removed: 0, backup_dir: null },
     { id: 4, kind: "rollback", app_id: "trace:2", app_name: "Node.js installer", started_at: day(5), finished_at: null, status: "ok", dry_run: false, bytes_reclaimed: 92_000_000, items_removed: 41, backup_dir: "x" },
   ],
   backups: [
-    { operation_id: 9, label: "CapCut", entries: 7, bytes: 1_240_000_000, undone: false },
-    { operation_id: 7, label: "Cisco", entries: 1, bytes: 0, undone: false },
-    { operation_id: 6, label: "Antigravity Manager", entries: 3, bytes: 7_600_000, undone: true },
+    { operation_id: 9, label: "Slack", entries: 7, bytes: 1_240_000_000, undone: false },
+    { operation_id: 7, label: "Old Java runtime", entries: 1, bytes: 0, undone: false },
+    { operation_id: 6, label: "Toolbar Helper", entries: 3, bytes: 7_600_000, undone: true },
     { operation_id: 4, label: "Node.js installer", entries: 41, bytes: 92_000_000, undone: false },
   ],
   space_stats: { lifetime_bytes: 19_640_000_000, operations: 5, items_removed: 3962, by_app: [], by_month: [] },
@@ -82,10 +82,10 @@ const fixtures: Record<string, unknown> = {
   settings_get: { default_depth: "moderate", backup_retention_days: 30, restore_points: true, quiet_uninstall: false, scan_all_users: false },
   library_list: [{ schema: "raze.trace/1", app_name: "Node.js 26", created: "2026-12-09", items: new Array(1834) }],
   extensions_list: [
-    ["Brave", "Kişisel", "uBlock Origin", "1.62.0", 9, true],
-    ["Brave", "Kişisel", "React Developer Tools", "8.0.0", 5, true],
-    ["Brave", "İş", "NordVPN proxy protection", "6.5.0", 17, false],
-    ["Chrome", "Kişisel", "Volume Booster", "1.0.7", 9, true],
+    ["Brave", "Personal", "uBlock Origin", "1.62.0", 9, true],
+    ["Brave", "Personal", "React Developer Tools", "8.0.0", 5, true],
+    ["Brave", "Work", "NordVPN proxy protection", "6.5.0", 17, false],
+    ["Chrome", "Personal", "Volume Booster", "1.0.7", 9, true],
     ["Firefox", "default-release", "Dark Reader", "4.9.96", 6, true],
   ].map(([browser, profile, name, version, permissions, enabled], i) => ({
     browser, profile, name, version, permissions, enabled, process: "x.exe", profile_dir: "p", id: `id${i}`, description: "", path: "p",
@@ -97,9 +97,10 @@ const fixtures: Record<string, unknown> = {
 export async function installMock() {
   const w = window as unknown as { __TAURI_INTERNALS__?: unknown };
   if (w.__TAURI_INTERNALS__) return;
-  if (new URLSearchParams(location.search).get("mock") === "real") {
+  const mode = new URLSearchParams(location.search).get("mock");
+  if (mode === "real" || mode === "sample") {
     try {
-      const real = await (await fetch("/.fixtures/real.json")).json();
+      const real = await (await fetch(`/.fixtures/${mode}.json`)).json();
       Object.assign(fixtures, real);
     } catch {
       /* fall back to the built-in sample data */
@@ -112,7 +113,7 @@ export async function installMock() {
       if (cmd === "clean_targets") return scan.map((x) => x.target);
       if (cmd === "clean_measure") {
         // The temp folder is the slow one on real machines; keep it slow here too.
-        if (args?.id === "user-temp" && new URLSearchParams(location.search).get("mock") !== "real") await new Promise((r) => setTimeout(r, 60_000));
+        if (args?.id === "user-temp" && !["real", "sample"].includes(new URLSearchParams(location.search).get("mock") ?? "")) await new Promise((r) => setTimeout(r, 60_000));
         return scan.find((x) => x.target.id === args?.id);
       }
       if (cmd in fixtures) return fixtures[cmd];
