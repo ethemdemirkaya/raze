@@ -832,3 +832,16 @@ tr.row:hover .reveal, .reveal:focus-visible { opacity: 1; }
 .snap-progress .footnote { margin: 0; }
 
 .bullets { margin: 0; padding-left: 18px; display: grid; gap: 4px; font-size: 13px; }
+
+/* First-run onboarding */
+.onboard { position: relative; width: min(480px, calc(100vw - 48px)); padding-top: 30px; }
+.onboard .confirm-art img { width: 168px; height: 168px; animation: onb-in 240ms ease both; }
+@keyframes onb-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .onboard .confirm-art img { animation: none; } }
+.onboard .confirm-msg { max-width: 44ch; }
+.onboard-skip { position: absolute; top: 12px; right: 12px; }
+.onboard-prefs { display: grid; justify-items: center; gap: 8px; margin-top: 2px; }
+.onboard-dots { display: flex; gap: 6px; margin-top: 4px; }
+.onboard-dots span { width: 6px; height: 6px; border-radius: 3px; background: var(--line-strong); transition: width 160ms ease; }
+.onboard-dots span[data-on] { width: 18px; background: var(--text); }
+@media (forced-colors: active) { .onboard-dots span { forced-color-adjust: none; background: GrayText; } .onboard-dots span[data-on] { background: Highlight; } }

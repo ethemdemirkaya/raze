@@ -12,6 +12,7 @@ import { HistoryView } from "./views/HistoryView";
 import { OverviewView } from "./views/OverviewView";
 import { SettingsView } from "./views/SettingsView";
 import { StartupView } from "./views/StartupView";
+import { Onboarding, shouldOnboard } from "./Onboarding";
 import { ToolsView } from "./views/ToolsView";
 
 type ViewId = "overview" | "apps" | "cleaner" | "startup" | "tools" | "history" | "settings";
@@ -43,6 +44,7 @@ export default function App() {
   const [env, setEnv] = useState<Env | null>(null);
   const [sheet, setSheet] = useState<Sheet | null>(null);
   const [palette, setPalette] = useState(false);
+  const [onboarding, setOnboarding] = useState(shouldOnboard);
   const [toastMsg, setToastMsg] = useState<{ text: string; action?: { label: string; run: () => void } } | null>(null);
   const [focusSearch, setFocusSearch] = useState(0);
   const [systemDrive, setSystemDrive] = useState<Drive | null>(null);
@@ -201,6 +203,7 @@ export default function App() {
           onView={(v) => { setView(v); setPalette(false); }}
           onUninstall={(a) => { setPalette(false); uninstall([a]); }} />
       )}
+      {onboarding && <Onboarding onDone={() => setOnboarding(false)} />}
       {toastMsg && (
         <div className="toast" role="status">
           <span>{toastMsg.text}</span>
