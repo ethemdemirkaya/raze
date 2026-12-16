@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { save } from "@tauri-apps/plugin-dialog";
-import { Brush, Download, Search, MoreHorizontal, Puzzle, RefreshCw, Trash2, Undo2, Hammer, History as HistoryIcon } from "lucide-react";
+import { Brush, Download, Rocket, Search, MoreHorizontal, Puzzle, RefreshCw, Trash2, Undo2, Hammer, History as HistoryIcon } from "lucide-react";
 import { api, bytes, errorText, type Operation } from "../api";
 import { Empty, useAsync, PageHero, ErrorBanner, Segmented } from "../components";
 import { useConfirm } from "../confirm";
@@ -16,9 +16,10 @@ const KIND_ICON: Record<string, typeof Trash2> = {
   privacy: Brush,
   rollback: Undo2,
   extension: Puzzle,
+  startup: Rocket,
 };
 
-type KindFilter = "all" | "uninstall" | "clean" | "extension" | "rollback";
+type KindFilter = "all" | "uninstall" | "clean" | "startup" | "extension" | "rollback";
 const KIND_GROUP: Record<string, KindFilter> = {
   uninstall: "uninstall",
   forced: "uninstall",
@@ -26,6 +27,7 @@ const KIND_GROUP: Record<string, KindFilter> = {
   privacy: "clean",
   extension: "extension",
   rollback: "rollback",
+  startup: "startup",
 };
 
 export function HistoryView({ toast }: { toast: (msg: string) => void }) {
@@ -48,6 +50,7 @@ export function HistoryView({ toast }: { toast: (msg: string) => void }) {
       return `${t(o.kind === "privacy" ? "hist.kind.privacy" : "hist.kind.clean")}: ${first}${ids.length > 2 ? ` +${ids.length - 2}` : ""}`;
     }
     if (o.kind === "rollback") return t("hist.kind.rollback", { name: o.app_name ?? "" });
+    if (o.kind === "startup") return `${t("hist.kind.startup")}: ${o.app_name ?? ""}`;
     if (o.kind === "extension") return `${t("hist.kind.extension")}: ${o.app_name ?? ""}`;
     return o.app_name ?? o.kind;
   };
@@ -75,7 +78,7 @@ export function HistoryView({ toast }: { toast: (msg: string) => void }) {
   const previews = (ops.data ?? []).filter((o) => o.dry_run).length;
   const visible = (ops.data ?? []).filter((o) => showPreviews || !o.dry_run);
   const count = (k: KindFilter) => k === "all" ? visible.length : visible.filter((o) => KIND_GROUP[o.kind] === k).length;
-  const kinds = (["all", "uninstall", "clean", "extension", "rollback"] as KindFilter[]).filter((k) => k === "all" || count(k) > 0);
+  const kinds = (["all", "uninstall", "clean", "startup", "extension", "rollback"] as KindFilter[]).filter((k) => k === "all" || count(k) > 0);
   const filtering = !!q.trim() || kind !== "all";
 
   async function undo(id: number) {

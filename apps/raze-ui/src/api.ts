@@ -208,6 +208,10 @@ export const api = {
   wipeFreeSpace: (volume: string) => invoke<string>("wipe_free_space", { volume }),
   startupList: () => invoke<Autorun[]>("startup_list"),
   startupSet: (entry: StartupEntry, enabled: boolean) => invoke<void>("startup_set", { entry, enabled }),
+  /** Deletes with a backup; resolves to the operation id for undo. */
+  startupDelete: (entry: StartupEntry) => invoke<number>("startup_delete", { entry }),
+  startupDelay: (entry: StartupEntry, seconds: number) => invoke<string>("startup_delay", { entry, seconds }),
+  startupAdd: (name: string, program: string, args: string) => invoke<void>("startup_add", { name, program, args }),
   operations: (limit = 200) => invoke<Operation[]>("operations", { limit }),
   operationReport: (id: number) => invoke<Report | null>("operation_report", { id }),
   exportReport: (id: number, path: string) => invoke<void>("export_report", { id, path }),

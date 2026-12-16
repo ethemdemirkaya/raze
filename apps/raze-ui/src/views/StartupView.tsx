@@ -1,11 +1,19 @@
 import { useMemo, useState } from "react";
-import { ChevronDown, ExternalLink, RefreshCw } from "lucide-react";
+import { open as openFile } from "@tauri-apps/plugin-dialog";
+import { ChevronDown, Clock, ExternalLink, FolderOpen, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { api, errorText, type Autorun, type StartupLocation } from "../api";
 import { Empty, Segmented, Switch, useAsync, PageHero, ErrorBanner } from "../components";
 import { ill } from "../illustrations";
 import { displayName } from "../names";
 import { useT, type Lang } from "../i18n";
 import { SkeletonRows } from "./CleanerView";
+import { useConfirm } from "../confirm";
+import { Select } from "../Select";
+
+type Toast = (msg: string, action?: { label: string; run: () => void }) => void;
+
+/** Run keys and Startup-folder items become a delayed logon task; services use Windows' delayed start. */
+const delayable = (l: StartupLocation) => l === "run_key_user" || l === "run_key_machine" || l === "startup_folder";
 
 const WHERE: Record<Lang, Record<StartupLocation, string>> = {
   en: {
@@ -29,8 +37,12 @@ const FACTORS_TR: [RegExp, string][] = [
 
 type Filter = "all" | "on" | "off";
 
-export function StartupView() {
+export function StartupView({ toast }: { toast: Toast }) {
   const { t, lang } = useT();
+  const confirm = useConfirm();
+  const [delayBy, setDelayBy] = useState(60);
+  const [adding, setAdding] = useState(() => import.meta.env.DEV && new URLSearchParams(location.search).has("adding"));
+  const [form, setForm] = useState({ name: "", program: "", args: "" });
   const list = useAsync(api.startupList);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
@@ -56,6 +68,51 @@ export function StartupView() {
     }
   }
 
+  async function remove(a: Autorun) {
+    const name = displayName(a.entry.name);
+    if (!(await confirm({ title: t("start.deleteTitle"), message: t("start.deleteAsk", { name }), confirmLabel: t("start.delete"),
+      danger: true, image: ill.startupHero, dontAskKey: "startupDelete" }))) return;
+    setError(null);
+    try {
+      const op = await api.startupDelete(a.entry);
+      list.setData(items.filter((x) => x !== a));
+      toast(t("start.deleted", { name }), { label: t("hist.undo"), run: () => { api.undo(op).then(list.reload, (e) => setError(errorText(e))); } });
+    } catch (e) {
+      setError(errorText(e));
+    }
+  }
+
+  async function delay(a: Autorun) {
+    setError(null);
+    try {
+      await api.startupDelay(a.entry, delayBy);
+      toast(t("start.delayed", { name: displayName(a.entry.name) }));
+      list.reload();
+    } catch (e) {
+      setError(errorText(e));
+    }
+  }
+
+  async function browse() {
+    const path = await openFile({ multiple: false, filters: [{ name: "Program", extensions: ["exe", "bat", "cmd"] }] });
+    if (typeof path !== "string") return;
+    const base = path.split(/[\\/]/).pop()?.replace(/\.(exe|bat|cmd)$/i, "") ?? "";
+    setForm((f) => ({ ...f, program: path, name: f.name || base }));
+  }
+
+  async function add() {
+    setError(null);
+    try {
+      await api.startupAdd(form.name.trim(), form.program.trim(), form.args.trim());
+      toast(t("start.added", { name: form.name.trim() }));
+      setAdding(false);
+      setForm({ name: "", program: "", args: "" });
+      list.reload();
+    } catch (e) {
+      setError(errorText(e));
+    }
+  }
+
   return (
     <div className="page">
       <PageHero title={t("start.title")} sub={t("start.lead")} art={ill.startupHero}
@@ -67,10 +124,39 @@ export function StartupView() {
             return heavy ? [{ label: t("hero.heavy"), value: heavy, tone: "signal" as const }] : [];
           })(),
         ]}
-        actions={<button className="btn" onClick={list.reload} disabled={list.loading}><RefreshCw /> {t("apps.refresh")}</button>} />
+        actions={<>
+          <button className="btn" onClick={() => setAdding((v) => !v)} aria-expanded={adding}><Plus /> {t("start.add")}</button>
+          <button className="btn" onClick={list.reload} disabled={list.loading}><RefreshCw /> {t("apps.refresh")}</button>
+        </>} />
 
       <div className="page-body">
         {error && <ErrorBanner error={error} />}
+
+        {adding && (
+          <form className="card add-startup" onSubmit={(e) => { e.preventDefault(); add(); }}>
+            <header>
+              <h2>{t("start.addTitle")}</h2>
+              <p className="muted">{t("start.addD")}</p>
+            </header>
+            <label className="field"><span>{t("start.name")}</span>
+              <input className="input" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
+            </label>
+            <label className="field"><span>{t("start.program")}</span>
+              <span className="row-flex">
+                <input className="input grow mono" value={form.program} placeholder={"C:\\…\\program.exe"}
+                  onChange={(e) => setForm({ ...form, program: e.target.value })} required />
+                <button type="button" className="btn" onClick={browse}><FolderOpen /> {t("start.browse")}</button>
+              </span>
+            </label>
+            <label className="field"><span>{t("start.args")}</span>
+              <input className="input mono" value={form.args} onChange={(e) => setForm({ ...form, args: e.target.value })} />
+            </label>
+            <footer className="row-flex">
+              <button type="button" className="btn ghost" onClick={() => setAdding(false)}>{t("wiz.cancel")}</button>
+              <button type="submit" className="btn primary" disabled={!form.name.trim() || !form.program.trim()}>{t("start.add")}</button>
+            </footer>
+          </form>
+        )}
 
         <div className="filter-line">
           <Segmented label={t("start.filter")} value={filter} onChange={setFilter} options={[
@@ -82,7 +168,7 @@ export function StartupView() {
           <ul className="rows startup">
             {shown.map((a) => {
               const key = a.entry.source + a.entry.name;
-              const isOpen = open === key;
+              const isOpen = open === key || (import.meta.env.DEV && open === null && a === shown[0] && new URLSearchParams(location.search).has("expand"));
               const lvl = a.impact.level === "high" ? 3 : a.impact.level === "medium" ? 2 : a.impact.level === "low" ? 1 : 0;
               return (
                 <li key={key} data-off={!a.entry.enabled || undefined}>
@@ -108,9 +194,26 @@ export function StartupView() {
                     <ChevronDown className="chev" data-open={isOpen || undefined} aria-hidden="true" />
                   </div>
                   {isOpen && (
-                    <ul className="factors">
-                      {a.impact.factors.map((f) => <li key={f}>{factor(f)}</li>)}
-                    </ul>
+                    <div className="startup-more">
+                      <ul className="factors">
+                        {a.impact.factors.map((f) => <li key={f}>{factor(f)}</li>)}
+                      </ul>
+                      <div className="row-flex startup-actions">
+                        {delayable(a.entry.location) && a.entry.enabled && (<>
+                          <Select label={t("start.delayBy")} value={delayBy} onChange={setDelayBy} minWidth={130} options={[
+                            { value: 30, label: t("start.after", { s: 30 }) },
+                            { value: 60, label: t("start.afterMin", { m: 1 }) },
+                            { value: 120, label: t("start.afterMin", { m: 2 }) },
+                            { value: 300, label: t("start.afterMin", { m: 5 }) },
+                          ]} />
+                          <button className="btn" onClick={() => delay(a)} title={t("start.delayHint")}><Clock /> {t("start.delay")}</button>
+                        </>)}
+                        {a.entry.location === "service" && a.entry.enabled && (
+                          <button className="btn" onClick={() => delay(a)} title={t("start.delayHint")}><Clock /> {t("start.delayService")}</button>
+                        )}
+                        <button className="btn danger-ghost" onClick={() => remove(a)}><Trash2 /> {t("start.delete")}</button>
+                      </div>
+                    </div>
                   )}
                 </li>
               );

@@ -388,6 +388,53 @@ async fn startup_set(entry: raze_core::startup::StartupEntry, enabled: bool) -> 
     blocking(move || startup::set_enabled(&entry, enabled).map_err(err)).await
 }
 
+/// Delete an autorun entry with a backup; returns the operation id for undo.
+#[tauri::command]
+async fn startup_delete(entry: raze_core::startup::StartupEntry) -> Res<i64> {
+    blocking(move || {
+        let j = ops::open_journal().map_err(err)?;
+        let op = j
+            .begin_operation("startup", None, Some(&entry.name), false, None)
+            .map_err(err)?;
+        let item = startup::as_leftover(&entry);
+        let m = raze_win::quarantine::remove(
+            &[item],
+            op,
+            &entry.name,
+            raze_win::quarantine::Disposal::Backup,
+        );
+        let ok = m.entries.iter().all(|e| e.outcome == "removed");
+        j.finish_operation(
+            op,
+            if ok { "ok" } else { "failed" },
+            0,
+            m.entries.len() as u64,
+            None,
+        )
+        .map_err(err)?;
+        if ok {
+            Ok(op)
+        } else {
+            Err(m
+                .entries
+                .first()
+                .map(|e| e.outcome.clone())
+                .unwrap_or_default())
+        }
+    })
+    .await
+}
+
+#[tauri::command]
+async fn startup_delay(entry: raze_core::startup::StartupEntry, seconds: u32) -> Res<String> {
+    blocking(move || startup::delay(&entry, seconds).map_err(err)).await
+}
+
+#[tauri::command]
+async fn startup_add(name: String, program: String, args: String) -> Res<()> {
+    blocking(move || startup::add(&name, &program, &args).map_err(err)).await
+}
+
 // ---- journal, backups, stats -----------------------------------------------------------------
 
 #[tauri::command]
@@ -837,6 +884,9 @@ pub fn run() {
             wipe_free_space,
             startup_list,
             startup_set,
+            startup_delete,
+            startup_delay,
+            startup_add,
             operations,
             operation_report,
             export_report,

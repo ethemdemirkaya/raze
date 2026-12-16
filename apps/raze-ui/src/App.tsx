@@ -182,7 +182,7 @@ export default function App() {
         {view === "overview" && <OverviewView env={env} apps={apps} icons={icons} go={setView} onUninstall={uninstall} />}
         {view === "apps" && <AppsView apps={apps} icons={icons} loading={loading} onRefresh={load} onUninstall={uninstall} focusSearch={focusSearch} toast={toast} />}
         {view === "cleaner" && <CleanerView env={env} toast={toast} />}
-        {view === "startup" && <StartupView />}
+        {view === "startup" && <StartupView toast={toast} />}
         {view === "tools" && <ToolsView icons={icons} onUninstall={uninstall} onReview={review} toast={toast} />}
         {view === "history" && <HistoryView toast={toast} />}
         {view === "settings" && <SettingsView env={env} toast={toast} />}
