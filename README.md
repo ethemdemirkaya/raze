@@ -113,15 +113,19 @@ installation, everything recorded is treated as certain.
 
 ## Install
 
-Raze runs on **Windows 10 and 11 (x64)** and asks for administrator rights when it starts, like other uninstallers.
+Raze runs on **Windows 10 and 11** on **x64, ARM64 and x86 (32-bit)** processors, and asks for administrator rights
+when it starts, like other uninstallers.
 
 Download the latest build from **[Releases](https://github.com/ethemdemirkaya/raze/releases/latest)**:
 
 | File | What it is |
 |---|---|
-| `Raze_<version>_x64-setup.exe` | Installer (per-machine, with Start menu entry and uninstaller) |
-| `Raze_<version>_x64_en-US.msi` | The same as an MSI, for managed deployment |
-| `raze-<version>-portable-x64.zip` | No install: the app, the `raze` CLI and the portable marker |
+| `Raze_<version>_<arch>-setup.exe` | Installer (per-machine, with Start menu entry and uninstaller) |
+| `Raze_<version>_<arch>_en-US.msi` | The same as an MSI, for managed deployment |
+| `raze-<version>-portable-<arch>.zip` | No install: the app, the `raze` CLI and the portable marker |
+
+`<arch>` is `x64` for most PCs, `arm64` for Arm laptops (Snapdragon) and `x86` for 32-bit Windows. Not sure?
+Settings → System → About → System type.
 
 The builds are not code-signed yet, so Windows SmartScreen may say it "protected your PC". Choose **More info →
 Run anyway**, or [build from source](#build-from-source) if you prefer.
