@@ -190,7 +190,25 @@ function Trace({ onReview }: { onReview: Review }) {
   const [result, setResult] = useState<{ roots: Change[]; linked: string | null } | null>(null);
   const [live, setLive] = useState<{ total: number; events: [string, string][] }>({ total: 0, events: [] });
   const [error, setError] = useState<string | null>(null);
+  const [snap, setSnap] = useState<{ done: number; total: number; items: number } | null>(null);
   const reload = () => { api.traces().then(setTraces); api.libraryList().then(setLibrary); };
+
+  // Snapshot progress while the before/after picture is being taken.
+  useEffect(() => {
+    if (!busy) { setSnap(null); return; }
+    const un = listen<{ done: number; total: number; items: number }>("trace-progress", (e) => setSnap(e.payload));
+    return () => { un.then((f) => f()); };
+  }, [busy]);
+  const snapBar = busy && (
+    <div className="snap-progress" role="status">
+      <div className="row-flex">
+        <span className="grow">{t(busy === "begin" ? "tools.snapBefore" : "tools.snapAfter")}</span>
+        <span className="num muted">{snap ? t("tools.snapItems", { n: snap.items.toLocaleString(lang), done: snap.done, total: snap.total }) : ""}</span>
+      </div>
+      <progress max={snap?.total || 1} value={snap?.done ?? 0} aria-label={t("tools.snapBefore")} />
+      <p className="footnote">{t("tools.snapNote")}</p>
+    </div>
+  );
 
   useEffect(() => { api.tracePending().then(setPending); reload(); }, []);
   useEffect(() => {
@@ -267,6 +285,7 @@ function Trace({ onReview }: { onReview: Review }) {
             <button className="btn primary" disabled={busy != null} onClick={begin}>{busy === "begin" ? <Spinner /> : <Radar size={15} />} {busy === "begin" ? t("tools.snapshotting") : t("tools.traceStart")}</button>
           </div>
           {installer && <div className="mono muted">{installer}</div>}
+          {snapBar}
           <p className="footnote">{t("tools.traceNote")}</p>
         </>
       ) : (
@@ -277,6 +296,7 @@ function Trace({ onReview }: { onReview: Review }) {
             <span className="num muted">{t("tools.liveCount", { n: live.total.toLocaleString(lang) })}</span>
             <button className="btn primary" disabled={busy != null} onClick={finish}>{busy === "finish" ? <Spinner /> : null} {t("tools.traceDone")}</button>
           </div>
+          {snapBar}
           <ol className="live-feed mono" aria-live="polite">
             {live.events.length === 0 && <li className="faint">{t("tools.liveWaiting")}</li>}
             {live.events.slice().reverse().map(([kind, path], i) => (

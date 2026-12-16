@@ -571,6 +571,19 @@ async fn purge_backup(id: i64) -> Res<()> {
 
 // ---- install tracing ---------------------------------------------------------------------------
 
+/// Sends snapshot progress to the UI as "trace-progress", at most every 150 ms.
+fn progress_emitter(app: tauri::AppHandle) -> impl Fn(trace::CaptureProgress) + Sync {
+    use tauri::Emitter;
+    let last = Mutex::new(std::time::Instant::now() - std::time::Duration::from_secs(1));
+    move |p: trace::CaptureProgress| {
+        let Ok(mut l) = last.lock() else { return };
+        if p.done == p.total || l.elapsed() >= std::time::Duration::from_millis(150) {
+            *l = std::time::Instant::now();
+            let _ = app.emit("trace-progress", p);
+        }
+    }
+}
+
 #[tauri::command]
 async fn trace_begin(
     app: tauri::AppHandle,
@@ -579,9 +592,10 @@ async fn trace_begin(
     installer: Option<String>,
 ) -> Res<i64> {
     let installer_path = installer.clone();
+    let emitter = app.clone();
     let (id, snap) = blocking(move || {
         let j = ops::open_journal().map_err(err)?;
-        let snap = trace::capture(&trace::Scope::default());
+        let snap = trace::capture_with(&trace::Scope::default(), &progress_emitter(emitter));
         let id = j
             .begin_trace(&label, installer.as_deref(), None)
             .map_err(err)?;
@@ -605,7 +619,10 @@ async fn trace_begin(
 }
 
 #[tauri::command]
-async fn trace_finish(state: tauri::State<'_, State>) -> Res<(i64, Vec<Change>, Option<String>)> {
+async fn trace_finish(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, State>,
+) -> Res<(i64, Vec<Change>, Option<String>)> {
     *state.watcher.lock().map_err(err)? = None;
     let pending = state
         .trace
@@ -615,7 +632,8 @@ async fn trace_finish(state: tauri::State<'_, State>) -> Res<(i64, Vec<Change>, 
         .ok_or("no trace in progress")?;
     blocking(move || {
         let (id, before) = pending;
-        let delta = trace::diff_against(&before, &trace::Scope::default());
+        let delta =
+            trace::diff_against_with(&before, &trace::Scope::default(), &progress_emitter(app));
         let mut j = ops::open_journal().map_err(err)?;
         let linked = ops::record_trace(&mut j, id, &delta).map_err(err)?;
         let roots = delta.roots().into_iter().cloned().collect();
