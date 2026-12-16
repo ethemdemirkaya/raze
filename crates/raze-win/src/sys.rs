@@ -80,6 +80,17 @@ pub fn is_turkish() -> bool {
 }
 
 /// Whether this process runs with an elevated (administrator) token.
+/// Hand this process's idle pages back to Windows. Pages come back on demand,
+/// so this only lowers the figure Task Manager shows while the app sits idle.
+pub fn trim_memory() {
+    use windows::Win32::System::Threading::{GetCurrentProcess, SetProcessWorkingSetSize};
+    // SAFETY: the pseudo-handle of the current process is always valid; usize::MAX for
+    // both bounds is the documented request to trim the working set.
+    unsafe {
+        let _ = SetProcessWorkingSetSize(GetCurrentProcess(), usize::MAX, usize::MAX);
+    }
+}
+
 pub fn is_elevated() -> bool {
     use windows::Win32::Foundation::{CloseHandle, HANDLE};
     use windows::Win32::Security::{

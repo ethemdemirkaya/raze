@@ -736,6 +736,45 @@ fn export_apps(state: tauri::State<'_, State>, path: String) -> Res<()> {
     std::fs::write(&path, body).map_err(err)
 }
 
+/// Minimised: ask WebView2 to drop caches and trim, then trim our own process.
+/// Restored: back to normal. Only acts when the state actually changes.
+#[cfg(windows)]
+fn memory_target(app: &tauri::AppHandle, low: bool) {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use tauri::Manager;
+    use webview2_com::Microsoft::Web::WebView2::Win32::{
+        ICoreWebView2_19, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW,
+        COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL,
+    };
+    use windows_core::Interface;
+
+    static LOW: AtomicBool = AtomicBool::new(false);
+    if LOW.swap(low, Ordering::Relaxed) == low {
+        return;
+    }
+    let Some(w) = app.get_webview_window("main") else {
+        return;
+    };
+    let level = if low {
+        COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW
+    } else {
+        COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL
+    };
+    let _ = w.with_webview(move |pw| {
+        // SAFETY: COM calls on the live controller, made on the UI thread by with_webview.
+        unsafe {
+            if let Ok(core) = pw.controller().CoreWebView2() {
+                if let Ok(v19) = core.cast::<ICoreWebView2_19>() {
+                    let _ = v19.SetMemoryUsageTargetLevel(level);
+                }
+            }
+        }
+    });
+    if low {
+        sys::trim_memory();
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -752,6 +791,14 @@ pub fn run() {
         .plugin(tauri_plugin_window_state::Builder::default().build())
         .plugin(tauri_plugin_dialog::init())
         .manage(State::default())
+        .on_window_event(|window, event| {
+            #[cfg(windows)]
+            if let tauri::WindowEvent::Resized(_) = event {
+                use tauri::Manager;
+                let min = window.is_minimized().unwrap_or(false);
+                memory_target(window.app_handle(), min);
+            }
+        })
         .setup(|_| {
             // Keep the backup folder from growing forever.
             std::thread::spawn(|| raze_win::settings::apply_retention(&raze_win::settings::load()));

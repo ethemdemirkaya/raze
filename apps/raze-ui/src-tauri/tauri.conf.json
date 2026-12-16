@@ -13,6 +13,7 @@
     "windows": [
       {
         "title": "Raze",
+        "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,SpareRendererForSitePerProcess,Translate,OptimizationHints --enable-features=NetworkServiceInProcess2 --disable-gpu --renderer-process-limit=1 --disable-background-networking --disable-component-update",
         "width": 1280,
         "height": 820,
         "minWidth": 960,

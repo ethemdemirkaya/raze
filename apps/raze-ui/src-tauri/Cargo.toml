@@ -25,3 +25,8 @@ tauri-plugin-dialog = "2"
 notify = "6"
 tauri-plugin-single-instance = "2"
 tauri-plugin-window-state = "2"
+
+[target.'cfg(windows)'.dependencies]
+# Same versions Tauri's WebView2 runtime uses, to reach ICoreWebView2_19.
+webview2-com = "0.39"
+windows-core = "0.62"
