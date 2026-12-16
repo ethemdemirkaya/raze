@@ -95,8 +95,34 @@ export function AppsView({ apps, icons, loading, onRefresh, onUninstall, focusSe
     if (e.key === " " && selected) { e.preventDefault(); toggle(selected.id); }
   }
 
+  // Windowed rendering: with many apps only the rows in view (plus a margin) are drawn.
+  const ROW = 58;
+  const VIRTUAL_FROM = 150;
+  const listRef = useRef<HTMLDivElement>(null);
+  const [view, setView] = useState({ top: 0, height: 900 });
+  const virtual = shown.length > VIRTUAL_FROM;
+  const first = virtual ? Math.max(0, Math.floor(view.top / ROW) - 10) : 0;
+  const last = virtual ? Math.min(shown.length, Math.ceil((view.top + view.height) / ROW) + 10) : shown.length;
+
   useEffect(() => {
-    document.querySelector(`[data-app-id="${CSS.escape(selectedId ?? "")}"]`)?.scrollIntoView({ block: "nearest" });
+    const el = listRef.current;
+    if (!el) return;
+    const update = () => setView({ top: Math.max(0, el.scrollTop - 40), height: el.clientHeight });
+    update();
+    el.addEventListener("scroll", update, { passive: true });
+    window.addEventListener("resize", update);
+    return () => { el.removeEventListener("scroll", update); window.removeEventListener("resize", update); };
+  }, [loading]);
+
+  // Keep the selected row in view (it may not be rendered yet when windowed).
+  useEffect(() => {
+    const el = listRef.current;
+    const i = shown.findIndex((a) => a.id === selectedId);
+    if (!el || i < 0) return;
+    const rowTop = i * ROW + 40;
+    if (rowTop < el.scrollTop + 40) el.scrollTop = rowTop - 40;
+    else if (rowTop + ROW > el.scrollTop + el.clientHeight) el.scrollTop = rowTop + ROW - el.clientHeight;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedId]);
 
   return (
@@ -142,7 +168,7 @@ export function AppsView({ apps, icons, loading, onRefresh, onUninstall, focusSe
         )}
       </div>
       <div className="split" data-detail={selected ? "" : undefined} data-batch={batch.length ? "" : undefined}>
-        <div className="content apps-table" tabIndex={0} onKeyDown={onKey} aria-label={t("apps.title")}>
+        <div ref={listRef} className="content apps-table" tabIndex={0} onKeyDown={onKey} aria-label={t("apps.title")}>
           {loading && !apps.length ? (
             <ul className="app-list" aria-busy="true" aria-label={t("apps.loading")}>
               {Array.from({ length: 12 }, (_, i) => (
@@ -179,8 +205,9 @@ export function AppsView({ apps, icons, loading, onRefresh, onUninstall, focusSe
                 <SortHead k="size" label={t("apps.size")} right />
                 <span />
               </div>
-              <ul className="app-list" role="listbox" aria-multiselectable="false">
-                {shown.map((a) => (
+              <ul className="app-list" role="listbox" aria-multiselectable="false"
+                style={virtual ? { paddingTop: first * ROW, paddingBottom: (shown.length - last) * ROW } : undefined}>
+                {shown.slice(first, last).map((a) => (
                   <li key={a.id} data-app-id={a.id} role="option" aria-selected={a.id === selectedId} className="app-row"
                     onClick={() => setSelectedId(a.id === selectedId ? null : a.id)} onDoubleClick={() => onUninstall([a])}>
                     <input type="checkbox" className="check pick" checked={checked.has(a.id)} aria-label={a.name}
@@ -192,7 +219,7 @@ export function AppsView({ apps, icons, loading, onRefresh, onUninstall, focusSe
                     </div>
                     <span className="publisher trunc">{a.publisher ?? t("apps.unknownPublisher")}</span>
                     <span className="num muted date">{a.install_date ?? "—"}</span>
-                    <span className="num size">{bytes(a.size_bytes) || "—"}</span>
+                    <span className="num size">{a.size_bytes ? bytes(a.size_bytes) : "—"}</span>
                     <button className="btn sm ghost row-action" title={t("apps.uninstall")} aria-label={`${t("apps.uninstall")} ${a.name}`}
                       onClick={(e) => { e.stopPropagation(); onUninstall([a]); }}><Trash2 /></button>
                   </li>
