@@ -143,7 +143,20 @@ export function AppsView({ apps, icons, loading, onRefresh, onUninstall, focusSe
       </div>
       <div className="split" data-detail={selected ? "" : undefined} data-batch={batch.length ? "" : undefined}>
         <div className="content apps-table" tabIndex={0} onKeyDown={onKey} aria-label={t("apps.title")}>
-          {!loading && !shown.length ? (
+          {loading && !apps.length ? (
+            <ul className="app-list" aria-busy="true" aria-label={t("apps.loading")}>
+              {Array.from({ length: 12 }, (_, i) => (
+                <li key={i} className="app-row skeleton">
+                  <span /><span className="sk sk-icon" />
+                  <span className="grow"><span className="sk" style={{ width: `${45 + ((i * 23) % 40)}%` }} /><span className="sk sm" style={{ width: "22%" }} /></span>
+                  <span className="sk" style={{ width: `${40 + ((i * 17) % 45)}%` }} />
+                  <span className="sk" style={{ width: "70%" }} />
+                  <span className="sk" style={{ width: "60%", justifySelf: "end" }} />
+                  <span />
+                </li>
+              ))}
+            </ul>
+          ) : !loading && !shown.length ? (
             <Empty title={q ? t("apps.noMatch", { q }) : t("apps.none")} image={ill.pickApp}>{q ? t("apps.noMatchHint") : null}</Empty>
           ) : (
             <>

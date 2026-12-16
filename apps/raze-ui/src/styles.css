@@ -718,3 +718,8 @@ body { font-size: 14px; }
 .app-row .pick { opacity: .35; }
 .app-row:hover .pick, .app-row .pick[data-on], .app-row[aria-selected="true"] .pick, .split[data-batch] .app-row .pick { opacity: 1; }
 .pick-all { justify-self: center; }
+.app-row.skeleton .sk { display: block; height: 10px; border-radius: 5px; background: var(--surface-2); margin: 3px 0; animation: sk-pulse 1.4s ease-in-out infinite; }
+.app-row.skeleton .sk.sm { height: 8px; }
+.app-row.skeleton .sk-icon { width: 32px; height: 32px; border-radius: 8px; }
+.app-row.skeleton .grow { display: grid; }
+@media (prefers-reduced-motion: reduce) { .app-row.skeleton .sk { animation: none; } }
