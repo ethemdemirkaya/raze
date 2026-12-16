@@ -742,6 +742,8 @@ pub fn run() {
                 let _ = w.set_focus();
             }
         }))
+        // Remembers size, position and maximised state between launches.
+        .plugin(tauri_plugin_window_state::Builder::default().build())
         .plugin(tauri_plugin_dialog::init())
         .manage(State::default())
         .setup(|_| {
