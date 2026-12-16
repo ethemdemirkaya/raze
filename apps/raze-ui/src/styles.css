@@ -714,3 +714,7 @@ body { font-size: 14px; }
 .col-sort[data-active] { color: var(--text); }
 .col-sort .col-sort-idle { opacity: 0; }
 .col-sort:hover .col-sort-idle { opacity: .6; }
+/* batch selection is discoverable: boxes are always faintly visible, fully once a batch exists */
+.app-row .pick { opacity: .35; }
+.app-row:hover .pick, .app-row .pick[data-on], .app-row[aria-selected="true"] .pick, .split[data-batch] .app-row .pick { opacity: 1; }
+.pick-all { justify-self: center; }

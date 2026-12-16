@@ -141,14 +141,25 @@ export function AppsView({ apps, icons, loading, onRefresh, onUninstall, focusSe
           </>
         )}
       </div>
-      <div className="split" data-detail={selected ? "" : undefined}>
+      <div className="split" data-detail={selected ? "" : undefined} data-batch={batch.length ? "" : undefined}>
         <div className="content apps-table" tabIndex={0} onKeyDown={onKey} aria-label={t("apps.title")}>
           {!loading && !shown.length ? (
             <Empty title={q ? t("apps.noMatch", { q }) : t("apps.none")} image={ill.pickApp}>{q ? t("apps.noMatchHint") : null}</Empty>
           ) : (
             <>
               <div className="app-cols">
-                <span /><span />
+                <input type="checkbox" className="check pick-all" aria-label={t("apps.selectAll")} title={t("apps.selectAll")}
+                  checked={shown.length > 0 && shown.every((a) => checked.has(a.id))}
+                  ref={(el) => { if (el) el.indeterminate = shown.some((a) => checked.has(a.id)) && !shown.every((a) => checked.has(a.id)); }}
+                  onChange={(e) => {
+                    const n = new Set(checked);
+                    for (const a of shown) {
+                      if (e.target.checked) n.add(a.id);
+                      else n.delete(a.id);
+                    }
+                    setChecked(n);
+                  }} />
+                <span />
                 <SortHead k="name" label={t("apps.colName")} />
                 <SortHead k="publisher" label={t("apps.publisher")} />
                 <SortHead k="date" label={t("apps.installed")} />
