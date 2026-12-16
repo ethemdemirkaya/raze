@@ -62,26 +62,30 @@ size, publisher and install date. Batch uninstall, CSV/JSON export.</td>
 <td><img src="docs/screenshots/startup.png" alt="Startup manager"></td>
 </tr>
 <tr>
-<td><b>Cleaner that shows its work.</b> Temp files, crash dumps, caches, browser data and a privacy sweep. Each
-target is measured on its own, in parallel, and only what you select is removed.</td>
+<td><b>Cleaner that shows its work.</b> Temp files, crash dumps, caches, browser data, a privacy sweep and your own
+folders. Each target is measured on its own, in parallel, and only what you select is removed. Can run on a
+schedule.</td>
 <td><b>Startup with a price tag.</b> Run keys, startup folders, logon and boot tasks (read from their real triggers)
-and auto-start services, each with an estimated cost in milliseconds. Toggles match Task Manager.</td>
+and auto-start services, each with an estimated cost in milliseconds. Toggles match Task Manager; entries can also
+be delayed, deleted (with undo) or added.</td>
 </tr>
 <tr>
 <td><img src="docs/screenshots/extensions.png" alt="Browser extensions"></td>
 <td><img src="docs/screenshots/history.png" alt="History with undo"></td>
 </tr>
 <tr>
-<td><b>Tools for the stubborn cases.</b> Click any window to find the app behind it, force-remove broken installs,
-browser extensions (Chrome, Edge, Brave, Vivaldi, Firefox), shred, free-space wipe, duplicate finder.</td>
-<td><b>History you can undo.</b> Every operation is journaled with a report and a backup, grouped by day.
-Restore in one click; old backups are purged after the retention you choose.</td>
+<td><b>Tools for the stubborn cases.</b> Click any window (or pick a tray or background program) to find the app
+behind it, scan for orphaned leftovers, force-remove broken installs (even TrustedInstaller-owned files), browser
+extensions (Chrome, Edge, Brave, Vivaldi, Firefox), shred, free-space wipe, duplicate finder.</td>
+<td><b>History you can undo.</b> Every operation is journaled with a report and a backup, grouped by day and
+searchable. Restore in one click; old backups are purged after the retention you choose.</td>
 </tr>
 </table>
 
 **Also:** install tracing with a live file feed (record an installer, roll the whole install back later, or export the
 recording so another PC can use it), a `Ctrl K` command palette, full keyboard control, Turkish and English,
-light and dark themes, and a terminal UI.
+System / Light / Dark themes with Windows contrast-theme support, a light memory footprint (about 100 MB open,
+about 40 MB minimised), and a terminal UI.
 
 <p align="center"><img src="docs/screenshots/confirm.png" alt="Raze's own confirmation dialog" width="70%"></p>
 
@@ -111,7 +115,16 @@ installation, everything recorded is treated as certain.
 
 Raze runs on **Windows 10 and 11 (x64)** and asks for administrator rights when it starts, like other uninstallers.
 
-Prebuilt releases are coming. Until then, [build from source](#build-from-source); it takes a few minutes.
+Download the latest build from **[Releases](https://github.com/ethemdemirkaya/raze/releases/latest)**:
+
+| File | What it is |
+|---|---|
+| `Raze_<version>_x64-setup.exe` | Installer (per-machine, with Start menu entry and uninstaller) |
+| `Raze_<version>_x64_en-US.msi` | The same as an MSI, for managed deployment |
+| `raze-<version>-portable-x64.zip` | No install: the app, the `raze` CLI and the portable marker |
+
+The builds are not code-signed yet, so Windows SmartScreen may say it "protected your PC". Choose **More info →
+Run anyway**, or [build from source](#build-from-source) if you prefer.
 
 **Portable mode:** put an empty file named `raze.portable` next to `raze-ui.exe`. Journal, backups and settings then
 live in `raze-data\` beside it.
@@ -194,8 +207,7 @@ Design notes live in [docs/DESIGN.md](docs/DESIGN.md), decisions in [DECISIONS.m
 
 ## Roadmap
 
-TrustedInstaller-level removal for protected files, signed releases, tray-icon hunting and live registry events
-during tracing are next. See [docs/ROADMAP.md](docs/ROADMAP.md).
+Signed releases and live registry events during tracing are next. See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Contributing
 
