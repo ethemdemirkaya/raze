@@ -272,11 +272,14 @@ fn launch_elevated(cmd: &CommandLine) -> std::io::Result<u32> {
     unsafe {
         ShellExecuteExW(&mut info)
             .map_err(|e| std::io::Error::other(format!("elevation cancelled or failed: {e}")))?;
-        if info.hProcess.is_invalid() {
+        // SHELLEXECUTEINFOW is packed on 32-bit Windows: copy the handle out instead of
+        // borrowing the field, which would be a misaligned reference.
+        let process = info.hProcess;
+        if process.is_invalid() {
             return Err(std::io::Error::other("the uninstaller did not start"));
         }
-        let pid = GetProcessId(info.hProcess);
-        let _ = CloseHandle(info.hProcess);
+        let pid = GetProcessId(process);
+        let _ = CloseHandle(process);
         Ok(pid)
     }
 }
