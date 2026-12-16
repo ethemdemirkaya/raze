@@ -291,6 +291,25 @@ async fn remove_leftovers(
     .await
 }
 
+/// Folders and settings no installed app owns any more, wrapped for the review screen.
+#[tauri::command]
+async fn orphans_scan(
+    state: tauri::State<'_, State>,
+    title: String,
+) -> Res<(InstalledApp, Vec<Leftover>)> {
+    let mut apps = state.apps.lock().map_err(err)?.clone();
+    blocking(move || {
+        if apps.is_empty() {
+            apps = raze_win::apps::list(Default::default());
+        }
+        let items = raze_win::orphans::scan(&apps);
+        let mut app = leftovers::synthetic_app(&title, None, None);
+        app.id = "orphans".into();
+        Ok((app, items))
+    })
+    .await
+}
+
 #[tauri::command]
 async fn hunt(state: tauri::State<'_, State>, path: String) -> Res<Option<InstalledApp>> {
     let apps = state.apps.lock().map_err(err)?.clone();
@@ -965,6 +984,7 @@ pub fn run() {
             startup_list,
             startup_set,
             startup_delete,
+            orphans_scan,
             clean_folders_set,
             clean_schedule_set,
             startup_delay,

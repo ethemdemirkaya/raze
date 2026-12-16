@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { save } from "@tauri-apps/plugin-dialog";
-import { Brush, Download, Rocket, Search, MoreHorizontal, Puzzle, RefreshCw, Trash2, Undo2, Hammer, History as HistoryIcon } from "lucide-react";
+import { Brush, Download, FolderSearch, Rocket, Search, MoreHorizontal, Puzzle, RefreshCw, Trash2, Undo2, Hammer, History as HistoryIcon } from "lucide-react";
 import { api, bytes, errorText, type Operation } from "../api";
 import { Empty, useAsync, PageHero, ErrorBanner, Segmented } from "../components";
 import { useConfirm } from "../confirm";
@@ -12,6 +12,7 @@ import { SkeletonRows } from "./CleanerView";
 const KIND_ICON: Record<string, typeof Trash2> = {
   uninstall: Trash2,
   forced: Hammer,
+  orphans: FolderSearch,
   clean: Brush,
   privacy: Brush,
   rollback: Undo2,
@@ -23,6 +24,7 @@ type KindFilter = "all" | "uninstall" | "clean" | "startup" | "extension" | "rol
 const KIND_GROUP: Record<string, KindFilter> = {
   uninstall: "uninstall",
   forced: "uninstall",
+  orphans: "uninstall",
   clean: "clean",
   privacy: "clean",
   extension: "extension",

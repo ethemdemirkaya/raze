@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { listen } from "@tauri-apps/api/event";
-import { Crosshair, Download, Eraser, Files, Flame, Hammer, MousePointerClick, Puzzle, Radar, Trash2, Undo2, Upload } from "lucide-react";
+import { Crosshair, Download, FolderSearch, Eraser, Files, Flame, Hammer, MousePointerClick, Puzzle, Radar, Trash2, Undo2, Upload } from "lucide-react";
 import { api, bytes, errorText, type BrowserExtension, type Change, type DuplicateGroup, type InstallLog, type InstalledApp, type LiveBatch, type Leftover, type TraceSummary } from "../api";
 import { AppIcon, Banner, Spinner, PageHero, ErrorBanner } from "../components";
 import { ill } from "../illustrations";
@@ -11,7 +11,7 @@ import { useT } from "../i18n";
 type Toast = (msg: string, action?: { label: string; run: () => void }) => void;
 type Review = (app: InstalledApp, items: Leftover[], kind: string) => void;
 
-type ToolId = "hunter" | "forced" | "trace" | "extensions" | "shred" | "wipe" | "dupes";
+type ToolId = "hunter" | "orphans" | "forced" | "trace" | "extensions" | "shred" | "wipe" | "dupes";
 
 export function ToolsView({ icons, onUninstall, onReview, toast }: {
   icons: Record<string, string>;
@@ -23,6 +23,7 @@ export function ToolsView({ icons, onUninstall, onReview, toast }: {
   const [active, setActive] = useState<ToolId>(() => (new URLSearchParams(location.search).get("tool") as ToolId) || "hunter");
   const tools: { id: ToolId; icon: ReactNode; title: string; desc: string; body: ReactNode }[] = [
     { id: "hunter", icon: <Crosshair />, title: t("tools.hunter"), desc: t("tools.hunterD"), body: <Hunter icons={icons} onUninstall={onUninstall} /> },
+    { id: "orphans", icon: <FolderSearch />, title: t("tools.orphans"), desc: t("tools.orphansD"), body: <Orphans onReview={onReview} /> },
     { id: "forced", icon: <Hammer />, title: t("tools.forced"), desc: t("tools.forcedD"), body: <Forced onReview={onReview} /> },
     { id: "trace", icon: <Radar />, title: t("tools.trace"), desc: t("tools.traceD"), body: <Trace onReview={onReview} /> },
     { id: "extensions", icon: <Puzzle />, title: t("tools.ext"), desc: t("tools.extD"), body: <Extensions toast={toast} /> },
@@ -477,6 +478,45 @@ function Dupes() {
           ))}
         </div>
       )}
+    </>
+  );
+}
+
+function Orphans({ onReview }: { onReview: Review }) {
+  const { t } = useT();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [none, setNone] = useState(false);
+
+  async function scan() {
+    setBusy(true);
+    setError(null);
+    setNone(false);
+    try {
+      const [app, items] = await api.orphansScan(t("tools.orphans"));
+      if (items.length) onReview(app, items, "orphans");
+      else setNone(true);
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <>
+      {error && <ErrorBanner error={error} />}
+      <ul className="bullets muted">
+        <li>{t("tools.orphansHow1")}</li>
+        <li>{t("tools.orphansHow2")}</li>
+        <li>{t("tools.orphansHow3")}</li>
+      </ul>
+      <div className="row-flex">
+        <button className="btn primary" disabled={busy} onClick={scan}>
+          {busy ? <Spinner /> : <FolderSearch size={15} />} {busy ? t("tools.orphansScanning") : t("tools.orphansScan")}
+        </button>
+      </div>
+      {none && <Banner kind="ok">{t("tools.orphansNone")}</Banner>}
     </>
   );
 }

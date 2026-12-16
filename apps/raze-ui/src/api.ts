@@ -196,6 +196,7 @@ export const api = {
   appIcons: () => invoke<Record<string, string>>("app_icons"),
   scanLeftovers: (id: string, depth: Depth, allUsers = false) =>
     invoke<Leftover[]>("scan_leftovers", { id, depth, allUsers }),
+  orphansScan: (title: string) => invoke<[InstalledApp, Leftover[]]>("orphans_scan", { title }),
   scanForced: (name: string, folder: string, publisher: string, depth: Depth) =>
     invoke<[InstalledApp, Leftover[]]>("scan_forced", { name, folder, publisher, depth }),
   uninstallPlan: (id: string) => invoke<{ command: string | null; quiet_supported: boolean }>("uninstall_plan", { id }),

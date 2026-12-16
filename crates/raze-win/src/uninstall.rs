@@ -174,7 +174,7 @@ pub struct Outcome {
 }
 
 /// Snapshot of running processes: (pid, parent pid).
-fn process_table() -> Vec<(u32, u32)> {
+pub fn process_table() -> Vec<(u32, u32)> {
     use windows::Win32::Foundation::CloseHandle;
     use windows::Win32::System::Diagnostics::ToolHelp::{
         CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W,

@@ -830,3 +830,5 @@ tr.row:hover .reveal, .reveal:focus-visible { opacity: 1; }
 .snap-progress progress::-webkit-progress-bar { background: var(--line); }
 .snap-progress progress::-webkit-progress-value { background: var(--text); border-radius: 3px; transition: width 200ms ease; }
 .snap-progress .footnote { margin: 0; }
+
+.bullets { margin: 0; padding-left: 18px; display: grid; gap: 4px; font-size: 13px; }

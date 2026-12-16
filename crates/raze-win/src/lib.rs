@@ -12,6 +12,7 @@ pub mod icons;
 pub mod leftovers;
 pub mod library;
 pub mod ops;
+pub mod orphans;
 pub mod quarantine;
 pub mod reg;
 pub mod restore;
