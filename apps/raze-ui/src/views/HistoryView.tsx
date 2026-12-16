@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { save } from "@tauri-apps/plugin-dialog";
-import { Brush, Download, MoreHorizontal, Puzzle, RefreshCw, Trash2, Undo2, Hammer, History as HistoryIcon } from "lucide-react";
+import { Brush, Download, Search, MoreHorizontal, Puzzle, RefreshCw, Trash2, Undo2, Hammer, History as HistoryIcon } from "lucide-react";
 import { api, bytes, errorText, type Operation } from "../api";
-import { Empty, useAsync, PageHero, ErrorBanner } from "../components";
+import { Empty, useAsync, PageHero, ErrorBanner, Segmented } from "../components";
 import { useConfirm } from "../confirm";
 import { useT } from "../i18n";
 import { ill } from "../illustrations";
@@ -18,6 +18,16 @@ const KIND_ICON: Record<string, typeof Trash2> = {
   extension: Puzzle,
 };
 
+type KindFilter = "all" | "uninstall" | "clean" | "extension" | "rollback";
+const KIND_GROUP: Record<string, KindFilter> = {
+  uninstall: "uninstall",
+  forced: "uninstall",
+  clean: "clean",
+  privacy: "clean",
+  extension: "extension",
+  rollback: "rollback",
+};
+
 export function HistoryView({ toast }: { toast: (msg: string) => void }) {
   const { t, lang } = useT();
   const confirm = useConfirm();
@@ -26,6 +36,8 @@ export function HistoryView({ toast }: { toast: (msg: string) => void }) {
   const stats = useAsync(api.spaceStats);
   const [error, setError] = useState<string | null>(null);
   const [showPreviews, setShowPreviews] = useState(false);
+  const [q, setQ] = useState("");
+  const [kind, setKind] = useState<KindFilter>("all");
   const backupFor = new Map((backups.data ?? []).map((b) => [b.operation_id, b]));
   const reload = () => { ops.reload(); backups.reload(); stats.reload(); };
 
@@ -41,7 +53,10 @@ export function HistoryView({ toast }: { toast: (msg: string) => void }) {
   };
 
   const groups = useMemo(() => {
-    const list = (ops.data ?? []).filter((o) => showPreviews || !o.dry_run);
+    const needle = q.trim().toLocaleLowerCase(lang);
+    const list = (ops.data ?? []).filter((o) => (showPreviews || !o.dry_run)
+      && (kind === "all" || KIND_GROUP[o.kind] === kind)
+      && (!needle || title(o).toLocaleLowerCase(lang).includes(needle) || (o.app_name ?? "").toLocaleLowerCase(lang).includes(needle)));
     const today = new Date();
     const key = (d: Date) => d.toDateString();
     const yesterday = new Date(today.getTime() - 86_400_000);
@@ -55,9 +70,13 @@ export function HistoryView({ toast }: { toast: (msg: string) => void }) {
       else out.push({ label, items: [o] });
     }
     return out;
-  }, [ops.data, showPreviews, lang, t]);
+  }, [ops.data, showPreviews, lang, t, q, kind]);
 
   const previews = (ops.data ?? []).filter((o) => o.dry_run).length;
+  const visible = (ops.data ?? []).filter((o) => showPreviews || !o.dry_run);
+  const count = (k: KindFilter) => k === "all" ? visible.length : visible.filter((o) => KIND_GROUP[o.kind] === k).length;
+  const kinds = (["all", "uninstall", "clean", "extension", "rollback"] as KindFilter[]).filter((k) => k === "all" || count(k) > 0);
+  const filtering = !!q.trim() || kind !== "all";
 
   async function undo(id: number) {
     setError(null);
@@ -100,17 +119,32 @@ export function HistoryView({ toast }: { toast: (msg: string) => void }) {
       <div className="page-body">
         {error && <ErrorBanner error={error} />}
 
-        {previews > 0 && (
-          <div className="filter-line">
+        {(ops.data?.length ?? 0) > 0 && (
+          <div className="filter-line hist-filter">
+            <label className="search hist-search">
+              <Search />
+              <input className="input" type="search" placeholder={t("hist.search")} aria-label={t("hist.search")}
+                value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === "Escape" && setQ("")} />
+            </label>
+            {kinds.length > 2 && (
+              <Segmented label={t("hist.filter")} value={kind} onChange={setKind}
+                options={kinds.map((k) => ({ value: k, label: `${t(`hist.f.${k}`)} ${count(k)}` }))} />
+            )}
+            {previews > 0 && (
               <label className="select-all">
                 <input type="checkbox" className="check" checked={showPreviews} onChange={(e) => setShowPreviews(e.target.checked)} />
                 {t("hist.showPreviews", { n: previews })}
               </label>
+            )}
           </div>
         )}
 
         {ops.loading && !ops.data ? <SkeletonRows n={5} /> : !groups.length ? (
-          <Empty title={t("hist.empty")} image={ill.historyEmpty}>{t("hist.emptyD")}</Empty>
+          filtering
+            ? <Empty title={t("hist.noMatch")}>
+                <button className="btn" onClick={() => { setQ(""); setKind("all"); }}>{t("hist.clearFilter")}</button>
+              </Empty>
+            : <Empty title={t("hist.empty")} image={ill.historyEmpty}>{t("hist.emptyD")}</Empty>
         ) : groups.map((g) => (
           <section key={g.label} className="block">
             <h2 className="day">{g.label}</h2>

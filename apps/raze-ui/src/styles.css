@@ -795,3 +795,8 @@ tr.row:hover .reveal, .reveal:focus-visible { opacity: 1; }
   :focus-visible { outline: 2px solid Highlight; }
   img, .app-icon.generic { forced-color-adjust: none; }
 }
+
+/* History: search + type filter */
+.hist-filter { justify-content: flex-start; flex-wrap: wrap; }
+.hist-filter .select-all { margin-left: auto; }
+.hist-search .input { width: 260px; }
