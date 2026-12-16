@@ -5,11 +5,13 @@ import { Segmented, Switch, PageHero, ErrorBanner } from "../components";
 import { ill } from "../illustrations";
 import { countSkippedConfirmations, resetConfirmations, useConfirm } from "../confirm";
 import { Select } from "../Select";
+import { currentTheme, setTheme, type Theme } from "../theme";
 import { useT } from "../i18n";
 
 export function SettingsView({ env, toast }: { env: Env | null; toast: (msg: string) => void }) {
   const { t, lang, setLang } = useT();
   const confirm = useConfirm();
+  const [theme, setThemeState] = useState<Theme>(currentTheme());
   const [skipped, setSkipped] = useState(countSkippedConfirmations());
   const [s, setS] = useState<Settings | null>(null);
   const [backupBytes, setBackupBytes] = useState(0);
@@ -51,6 +53,12 @@ export function SettingsView({ env, toast }: { env: Env | null; toast: (msg: str
                 <li><div className="row-item">
                   <span className="grow"><span className="row-title">{t("set.language")}</span></span>
                   <Segmented label={t("set.language")} value={lang} onChange={setLang} options={[{ value: "tr", label: "Türkçe" }, { value: "en", label: "English" }]} />
+                </div></li>
+                <li><div className="row-item">
+                  <span className="grow"><span className="row-title">{t("set.theme")}</span><span className="row-sub">{t("set.themeD")}</span></span>
+                  <Segmented<Theme> label={t("set.theme")} value={theme} onChange={(v) => { setThemeState(v); setTheme(v); }} options={[
+                    { value: "system", label: t("set.themeSystem") }, { value: "light", label: t("set.themeLight") }, { value: "dark", label: t("set.themeDark") },
+                  ]} />
                 </div></li>
               </ul>
             </section>

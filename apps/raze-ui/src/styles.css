@@ -29,7 +29,7 @@
 }
 
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     --bg: #101012;
     --surface: #17171a;
     --surface-2: #1f1f23;
@@ -53,6 +53,30 @@
     color-scheme: dark;
   }
 }
+:root[data-theme="dark"] {
+    --bg: #101012;
+    --surface: #17171a;
+    --surface-2: #1f1f23;
+    --hover: #1d1d21;
+    --line: #29292e;
+    --line-strong: #37373d;
+    --text: #ececef;
+    --muted: #a1a1a9;
+    --faint: #6e6e76;
+    --signal: #f0575c;
+    --signal-ink: #160606;
+    --signal-soft: #3a1718;
+    --ok: #46c487;
+    --ok-soft: #12291d;
+    --warn: #e0a640;
+    --warn-soft: #2c220f;
+    --focus: #6c9bff;
+    --selected: #1c2540;
+    --scrim: rgba(0, 0, 0, 0.62);
+    --shadow: 0 16px 48px rgba(0, 0, 0, 0.5), 0 2px 8px rgba(0, 0, 0, 0.3);
+    color-scheme: dark;
+  }
+
 
 * { box-sizing: border-box; }
 html, body, #root { height: 100%; margin: 0; }
@@ -512,7 +536,9 @@ label.row-item input:checked ~ .size-bar i { background: var(--text); opacity: 0
    Windows 11 window model (chrome + raised canvas), a header band with art on every screen,
    a 14 px reading base, more air in lists. Later rules intentionally override earlier ones. */
 :root { --chrome: #e9e9e4; --canvas-shadow: 0 0 0 1px var(--line), 0 8px 30px rgba(20, 20, 30, 0.06); }
-@media (prefers-color-scheme: dark) { :root { --chrome: #0b0b0d; --canvas-shadow: 0 0 0 1px var(--line), 0 8px 30px rgba(0, 0, 0, 0.35); } }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --chrome: #0b0b0d; --canvas-shadow: 0 0 0 1px var(--line), 0 8px 30px rgba(0, 0, 0, 0.35); } }
+:root[data-theme="dark"] { --chrome: #0b0b0d; --canvas-shadow: 0 0 0 1px var(--line), 0 8px 30px rgba(0, 0, 0, 0.35); }
+
 
 body { font-size: 14px; }
 .shell { background: var(--chrome); grid-template-columns: 236px 1fr; }
@@ -741,3 +767,7 @@ tr.row:hover .reveal, .reveal:focus-visible { opacity: 1; }
 .kind-chip:hover { background: var(--hover); color: var(--text); }
 .group-size { font-size: 12px; font-weight: 600; }
 .group-head { position: sticky; top: -16px; z-index: 1; background: var(--surface); }
+
+/* Manual theme: Settings can pin light or dark regardless of Windows. */
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
