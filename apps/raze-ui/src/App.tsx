@@ -43,7 +43,7 @@ export default function App() {
   const [env, setEnv] = useState<Env | null>(null);
   const [sheet, setSheet] = useState<Sheet | null>(null);
   const [palette, setPalette] = useState(false);
-  const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const [toastMsg, setToastMsg] = useState<{ text: string; action?: { label: string; run: () => void } } | null>(null);
   const [focusSearch, setFocusSearch] = useState(0);
   const [systemDrive, setSystemDrive] = useState<Drive | null>(null);
   useEffect(() => {
@@ -76,10 +76,31 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [load]);
 
-  const toast = useCallback((m: string) => {
-    setToastMsg(m);
-    window.setTimeout(() => setToastMsg((cur) => (cur === m ? null : cur)), 3500);
+  /** Show a toast; with an action it stays longer so there is time to use it. */
+  const toast = useCallback((text: string, action?: { label: string; run: () => void }) => {
+    const item = { text, action };
+    setToastMsg(item);
+    window.setTimeout(() => setToastMsg((cur) => (cur === item ? null : cur)), action ? 8000 : 3500);
   }, []);
+
+  /** After a backed-up removal: say what happened and offer one-click undo. */
+  const removedToast = useCallback((summary: { op: number; removed: number } | undefined) => {
+    if (!summary || !summary.removed) return;
+    toast(t("toast.removed", { n: summary.removed }), {
+      label: t("hist.undo"),
+      run: async () => {
+        setToastMsg(null);
+        try {
+          const [n] = await api.undo(summary.op);
+          toast(t("hist.restored", { n }));
+          load();
+        } catch (e) {
+          setError(errorText(e));
+        }
+      },
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [toast, t, load]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -169,18 +190,23 @@ export default function App() {
 
       {sheet?.mode === "uninstall" && (
         <RemovalSheet mode="uninstall" apps={sheet.apps} icons={icons} initialDepth={sheet.depth} initialQuiet={sheet.quiet}
-          onClose={(changed) => { setSheet(null); if (changed) load(); }} />
+          onClose={(changed, summary) => { setSheet(null); if (changed) load(); removedToast(summary); }} />
       )}
       {sheet?.mode === "review" && (
         <RemovalSheet mode="review" app={sheet.app} items={sheet.items} kind={sheet.kind} icons={icons}
-          onClose={(changed) => { setSheet(null); if (changed) toast(t("common.done")); }} />
+          onClose={(changed, summary) => { setSheet(null); if (summary) removedToast(summary); else if (changed) toast(t("common.done")); }} />
       )}
       {palette && (
         <Palette apps={apps} icons={icons} onClose={() => setPalette(false)}
           onView={(v) => { setView(v); setPalette(false); }}
           onUninstall={(a) => { setPalette(false); uninstall([a]); }} />
       )}
-      {toastMsg && <div className="toast" role="status">{toastMsg}</div>}
+      {toastMsg && (
+        <div className="toast" role="status">
+          <span>{toastMsg.text}</span>
+          {toastMsg.action && <button onClick={toastMsg.action.run}>{toastMsg.action.label}</button>}
+        </div>
+      )}
     </div>
   );
 }

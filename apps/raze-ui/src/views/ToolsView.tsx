@@ -8,6 +8,7 @@ import { ill } from "../illustrations";
 import { useConfirm } from "../confirm";
 import { useT } from "../i18n";
 
+type Toast = (msg: string, action?: { label: string; run: () => void }) => void;
 type Review = (app: InstalledApp, items: Leftover[], kind: string) => void;
 
 type ToolId = "hunter" | "forced" | "trace" | "extensions" | "shred" | "wipe" | "dupes";
@@ -16,7 +17,7 @@ export function ToolsView({ icons, onUninstall, onReview, toast }: {
   icons: Record<string, string>;
   onUninstall: (apps: InstalledApp[]) => void;
   onReview: Review;
-  toast: (msg: string) => void;
+  toast: Toast;
 }) {
   const { t } = useT();
   const [active, setActive] = useState<ToolId>(() => (new URLSearchParams(location.search).get("tool") as ToolId) || "hunter");
@@ -58,7 +59,7 @@ export function ToolsView({ icons, onUninstall, onReview, toast }: {
   );
 }
 
-function Wipe({ toast }: { toast: (msg: string) => void }) {
+function Wipe({ toast }: { toast: Toast }) {
   const { t } = useT();
   const confirm = useConfirm();
   const [volume, setVolume] = useState("C:");
@@ -327,7 +328,7 @@ function Trace({ onReview }: { onReview: Review }) {
   );
 }
 
-function Extensions({ toast }: { toast: (msg: string) => void }) {
+function Extensions({ toast }: { toast: Toast }) {
   const { t } = useT();
   const confirm = useConfirm();
   const [list, setList] = useState<BrowserExtension[] | null>(null);
@@ -340,8 +341,15 @@ function Extensions({ toast }: { toast: (msg: string) => void }) {
     if (!(await confirm({ title: t("confirm.extTitle"), message: t("tools.extAsk", { name: e.name, browser: e.browser }), confirmLabel: t("tools.remove"), danger: true, image: ill.extensionsHero, dontAskKey: "extension-remove" }))) return;
     setError(null);
     try {
-      await api.extensionRemove(e);
-      toast(t("tools.extRemoved", { name: e.name }));
+      const op = await api.extensionRemove(e);
+      toast(t("tools.extRemoved", { name: e.name }), {
+        label: t("hist.undo"),
+        run: async () => {
+          await api.undo(op).catch((err) => setError(errorText(err)));
+          toast(t("hist.restored", { n: 1 }));
+          reload();
+        },
+      });
       reload();
     } catch (err) {
       const msg = errorText(err);
@@ -378,7 +386,7 @@ function Extensions({ toast }: { toast: (msg: string) => void }) {
   );
 }
 
-function Shredder({ toast }: { toast: (msg: string) => void }) {
+function Shredder({ toast }: { toast: Toast }) {
   const { t } = useT();
   const confirm = useConfirm();
   const [paths, setPaths] = useState<string[]>([]);

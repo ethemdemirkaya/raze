@@ -15,8 +15,11 @@ import { useT, type TKey } from "./i18n";
 type Step = "confirm" | "uninstalling" | "scanning" | "review" | "removing" | "done";
 
 type Props =
-  | { mode: "uninstall"; apps: InstalledApp[]; icons: Record<string, string>; initialDepth?: Depth; initialQuiet?: boolean; onClose: (changed: boolean) => void }
-  | { mode: "review"; app: InstalledApp; items: Leftover[]; kind: string; icons: Record<string, string>; onClose: (changed: boolean) => void };
+  | { mode: "uninstall"; apps: InstalledApp[]; icons: Record<string, string>; initialDepth?: Depth; initialQuiet?: boolean; onClose: Close }
+  | { mode: "review"; app: InstalledApp; items: Leftover[]; kind: string; icons: Record<string, string>; onClose: Close };
+
+/** `summary` is set when items were removed with a backup, so the caller can offer undo. */
+type Close = (changed: boolean, summary?: { op: number; removed: number }) => void;
 
 const STEPS: { key: TKey; icon: typeof Check }[] = [
   { key: "wiz.step1", icon: Settings2 },
@@ -146,8 +149,14 @@ export function RemovalSheet(props: Props) {
       setNote(null);
       setStep("confirm");
     } else {
-      props.onClose(changed);
+      props.onClose(changed, undoSummary());
     }
+  }
+
+  function undoSummary() {
+    return result && !result.report.dry_run && disposalKind === "backup" && result.report.totals.removed
+      ? { op: result.op, removed: result.report.totals.removed }
+      : undefined;
   }
 
   async function exportReport() {
