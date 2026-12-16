@@ -735,3 +735,9 @@ body { font-size: 14px; }
 tr.row:hover .reveal, .reveal:focus-visible { opacity: 1; }
 .chip-btn { border: 0; gap: 5px; cursor: default; }
 .chip-btn:hover { color: var(--text); background: var(--hover); }
+.kind-strip { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 6px; }
+.kind-chip { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); color: var(--muted); font-size: 12px; cursor: default; }
+.kind-chip b { color: var(--text); }
+.kind-chip:hover { background: var(--hover); color: var(--text); }
+.group-size { font-size: 12px; font-weight: 600; }
+.group-head { position: sticky; top: -16px; z-index: 1; background: var(--surface); }

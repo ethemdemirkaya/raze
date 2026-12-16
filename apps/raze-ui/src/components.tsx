@@ -114,8 +114,27 @@ export function LeftoverReview({ items, onChange }: { items: Leftover[]; onChang
 
   if (!items.length) return <Empty title={t("wiz.clean")} image={ill.nothingLeft}>{t("wiz.cleanD")}</Empty>;
 
+  // Summary strip: what kinds of things were found, how many, how big; click to jump there.
+  const kinds = ORDER.map((k) => {
+    const of = items.filter((l) => l.kind === k);
+    return { k, n: of.length, bytes: of.reduce((n, l) => n + l.size_bytes, 0) };
+  }).filter((x) => x.n > 0);
+
   return (
     <div>
+      <div className="kind-strip">
+        {kinds.map(({ k, n, bytes: b }) => {
+          const Icon = KIND_ICON[k];
+          return (
+            <button key={k} className="kind-chip" onClick={() => {
+              if (!document.getElementById(`grp-${k}`)) setShowUnsure(true);
+              setTimeout(() => document.getElementById(`grp-${k}`)?.scrollIntoView({ behavior: "smooth", block: "start" }), 0);
+            }}>
+              <Icon size={14} /> <b className="num">{n}</b> {t(`kind.${k}`)}{b ? <span className="num muted"> · {bytes(b)}</span> : null}
+            </button>
+          );
+        })}
+      </div>
       {sure.length > 0 && <KindGroups items={items} idx={sure} onChange={onChange} />}
       {unsure.length > 0 && (
         <div className="unsure">
@@ -146,11 +165,14 @@ function KindGroups({ items, idx: all, onChange }: { items: Leftover[]; idx: num
         const allOn = idx.every((i) => items[i].selected);
         const Icon = KIND_ICON[kind];
         return (
-          <div key={kind}>
+          <div key={kind} id={`grp-${kind}`}>
             <div className="group-head">
               <input type="checkbox" className="check" checked={allOn} aria-label={t(`kind.${kind}`)} onChange={(e) => toggle(idx, e.target.checked)} />
               <span className="kind-icon"><Icon size={14} /></span>
-              {t(`kind.${kind}`)} <span className="badge">{idx.length}</span>
+              {t(`kind.${kind}`)}
+              <span className="badge num">{idx.filter((i) => items[i].selected).length}/{idx.length}</span>
+              <span className="grow" />
+              <span className="num muted group-size">{bytes(idx.reduce((n, i) => n + items[i].size_bytes, 0))}</span>
             </div>
             <table className="table">
               <tbody>
