@@ -771,3 +771,27 @@ tr.row:hover .reveal, .reveal:focus-visible { opacity: 1; }
 /* Manual theme: Settings can pin light or dark regardless of Windows. */
 :root[data-theme="light"] { color-scheme: light; }
 :root[data-theme="dark"] { color-scheme: dark; }
+
+/* ---------- Accessibility: more contrast, and Windows contrast themes ---------- */
+@media (prefers-contrast: more) {
+  :root { --muted: #3c3c44; --faint: #5c5c64; --line: #9a9aa2; --line-strong: #6c6c74; }
+  :root:not([data-theme="light"]) { --muted: #d0d0d6; --faint: #a8a8b0; --line: #6c6c74; --line-strong: #9a9aa2; }
+}
+@media (forced-colors: active) {
+  /* Box shadows and backgrounds vanish in contrast themes: mark state with outlines and system colours. */
+  .nav-item[aria-current="page"], .seg button[aria-pressed="true"], .kind-chip[aria-pressed="true"] {
+    outline: 2px solid Highlight; outline-offset: -2px;
+  }
+  .apps-table .app-row[aria-selected="true"], tr.row[aria-selected="true"] td { outline: 2px solid Highlight; outline-offset: -2px; }
+  .switch { forced-color-adjust: none; background: Canvas; border: 1px solid CanvasText; }
+  .switch::after { background: CanvasText; box-shadow: none; }
+  .switch[aria-checked="true"] { background: Highlight; border-color: Highlight; }
+  .switch[aria-checked="true"]::after { background: HighlightText; }
+  .disk-bar, .hbar .track { forced-color-adjust: none; background: Canvas; border: 1px solid CanvasText; }
+  .disk-bar i, .hbar .track i, .size-bar i { forced-color-adjust: none; background: Highlight; }
+  .skeleton .sk, .app-row.skeleton .sk { forced-color-adjust: none; background: GrayText; }
+  .toast, .confirm, .sheet, .palette, .menu-list, .card, .panel { border: 1px solid CanvasText; }
+  .btn { border: 1px solid ButtonText; }
+  :focus-visible { outline: 2px solid Highlight; }
+  img, .app-icon.generic { forced-color-adjust: none; }
+}

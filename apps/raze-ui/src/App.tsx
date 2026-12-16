@@ -254,7 +254,7 @@ function Palette({ apps, icons, onClose, onView, onUninstall }: {
   return (
     <div className="scrim" onClick={onClose}>
       <div className="palette" role="dialog" aria-label={t("nav.commands")} onClick={(e) => e.stopPropagation()}>
-        <input autoFocus placeholder={t("palette.placeholder")} value={q} onChange={(e) => setQ(e.target.value)}
+        <input autoFocus aria-label={t("palette.placeholder")} placeholder={t("palette.placeholder")} value={q} onChange={(e) => setQ(e.target.value)}
           aria-controls="palette-list" aria-activedescendant={entries[sel]?.id}
           onKeyDown={(e) => {
             if (e.key === "Escape") onClose();
