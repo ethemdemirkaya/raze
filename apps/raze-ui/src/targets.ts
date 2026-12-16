@@ -2,6 +2,10 @@ import type { Lang } from "./i18n";
 
 /** Cleaner target names and explanations. The engine sends English; these are the UI's words. */
 export const TARGETS: Record<string, Record<Lang, [string, string]>> = {
+  "custom-folders": {
+    tr: ["Sizin klasörleriniz", "Buraya eklediğiniz klasörlerin içi boşaltılır."],
+    en: ["Your folders", "Empties the folders you add here."],
+  },
   "user-temp": {
     tr: ["Geçici dosyalarınız", "Programların %TEMP% klasöründe bıraktıkları. Kullanımdakiler atlanır."],
     en: ["Your temporary files", "What programs left in %TEMP%. Files in use are skipped."],

@@ -9,6 +9,7 @@ use raze_core::leftover::{Leftover, TraceKind};
 use raze_core::startup::{impact, Impact, StartupEntry, StartupLocation};
 use serde::Serialize;
 
+use crate::tasks::xml_escape;
 use crate::{reg, sys, tasks};
 
 #[derive(Debug, Clone, Serialize)]
@@ -300,14 +301,7 @@ pub fn delay(a: &StartupEntry, seconds: u32) -> std::io::Result<String> {
                 || a.source.to_lowercase().contains("programdata");
             let xml = delayed_task_xml(&a.name, &program, &args, seconds, all_users);
             let task = format!("{DELAYED_FOLDER}{}", task_name(&a.name));
-            let file = std::env::temp_dir().join(format!("raze-delay-{}.xml", std::process::id()));
-            // schtasks reads UTF-16 with a BOM most reliably.
-            let mut bytes = vec![0xFF, 0xFE];
-            bytes.extend(xml.encode_utf16().flat_map(|u| u.to_le_bytes()));
-            std::fs::write(&file, bytes)?;
-            let r = tasks::create_from_xml(&task, &file);
-            let _ = std::fs::remove_file(&file);
-            r?;
+            tasks::register(&task, &xml)?;
             set_enabled(a, false)?;
             Ok(task)
         }
@@ -325,13 +319,6 @@ fn task_name(name: &str) -> String {
     s.trim().chars().take(120).collect()
 }
 
-fn xml_escape(s: &str) -> String {
-    s.replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
-        .replace('"', "&quot;")
-}
-
 fn delayed_task_xml(
     name: &str,
     program: &str,
@@ -343,12 +330,7 @@ fn delayed_task_xml(
     let (trigger_user, principal) = if all_users {
         (String::new(), "<GroupId>S-1-5-32-545</GroupId>".to_string())
     } else {
-        let user = format!(
-            "{}\\{}",
-            sys::env("USERDOMAIN").unwrap_or_default(),
-            sys::env("USERNAME").unwrap_or_default()
-        );
-        let u = xml_escape(&user);
+        let u = xml_escape(&tasks::current_user());
         (
             format!("<UserId>{u}</UserId>"),
             format!("<UserId>{u}</UserId><LogonType>InteractiveToken</LogonType>"),

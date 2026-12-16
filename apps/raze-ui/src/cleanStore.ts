@@ -51,3 +51,18 @@ export function defaultReclaimable(s: Snapshot, elevated: boolean) {
   const by = (group: string) => rows.filter((r) => r.target.group === group).reduce((n, r) => n + r.bytes, 0);
   return { total: rows.reduce((n, r) => n + r.bytes, 0), junk: by("junk"), browser: by("browser"), privacy: by("privacy") };
 }
+
+/** Re-measure one target, e.g. after its folder list changed. */
+export async function measureOne(id: string) {
+  state = { ...state, pending: new Set([...state.pending, id]) };
+  emit();
+  try {
+    const m = await api.cleanMeasure(id);
+    state = { ...state, measured: { ...state.measured, [id]: m } };
+  } finally {
+    const pending = new Set(state.pending);
+    pending.delete(id);
+    state = { ...state, pending };
+    emit();
+  }
+}

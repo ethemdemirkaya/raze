@@ -21,6 +21,14 @@ pub struct Settings {
     pub quiet_uninstall: bool,
     /// Scan every user profile on the machine, not just the current one (needs elevation).
     pub scan_all_users: bool,
+    /// Folders whose contents the "Your folders" cleaner target empties.
+    pub custom_clean_folders: Vec<String>,
+    /// In those folders, only remove items not modified for this many days. 0 removes everything.
+    pub custom_clean_age_days: u32,
+    /// "off", "daily" or "weekly".
+    pub clean_schedule: String,
+    /// Cleaner targets the scheduled run cleans.
+    pub clean_schedule_targets: Vec<String>,
 }
 
 impl Default for Settings {
@@ -31,6 +39,10 @@ impl Default for Settings {
             restore_points: true,
             quiet_uninstall: false,
             scan_all_users: false,
+            custom_clean_folders: Vec::new(),
+            custom_clean_age_days: 0,
+            clean_schedule: "off".into(),
+            clean_schedule_targets: Vec::new(),
         }
     }
 }

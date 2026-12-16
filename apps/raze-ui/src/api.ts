@@ -140,6 +140,10 @@ export interface Settings {
   restore_points: boolean;
   quiet_uninstall: boolean;
   scan_all_users: boolean;
+  custom_clean_folders: string[];
+  custom_clean_age_days: number;
+  clean_schedule: "off" | "daily" | "weekly";
+  clean_schedule_targets: string[];
 }
 
 export interface BrowserExtension {
@@ -204,6 +208,9 @@ export const api = {
   cleanScan: () => invoke<TargetSummary[]>("clean_scan"),
   cleanTargets: () => invoke<CleanTarget[]>("clean_targets"),
   cleanMeasure: (id: string) => invoke<TargetSummary>("clean_measure", { id }),
+  /** Rejects with the first folder that is not safe to empty. */
+  cleanFoldersSet: (folders: string[], ageDays: number) => invoke<void>("clean_folders_set", { folders, ageDays }),
+  cleanScheduleSet: (every: Settings["clean_schedule"], targets: string[]) => invoke<void>("clean_schedule_set", { every, targets }),
   cleanRun: (ids: string[]) => invoke<{ operation_id: number; removed: number; bytes: number; failed: number }>("clean_run", { ids }),
   wipeFreeSpace: (volume: string) => invoke<string>("wipe_free_space", { volume }),
   startupList: () => invoke<Autorun[]>("startup_list"),

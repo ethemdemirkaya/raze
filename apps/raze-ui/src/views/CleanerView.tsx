@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from "react";
-import { Eraser, Globe, Lock, RefreshCw, Trash } from "lucide-react";
-import { api, bytes, errorText, type CleanTarget, type Env, type TargetSummary } from "../api";
-import { Banner, Spinner, PageHero, ErrorBanner } from "../components";
+import { open as openDialog } from "@tauri-apps/plugin-dialog";
+import { CalendarClock, Eraser, FolderPlus, Globe, Lock, RefreshCw, Trash, X } from "lucide-react";
+import { api, bytes, errorText, type CleanTarget, type Env, type Settings, type TargetSummary } from "../api";
+import { Banner, Spinner, PageHero, ErrorBanner, useAsync } from "../components";
+import { Select } from "../Select";
 import { ill } from "../illustrations";
 import { useConfirm } from "../confirm";
 import { useT, type TKey } from "../i18n";
-import { measureAll, useCleanStore } from "../cleanStore";
+import { measureAll, measureOne, useCleanStore } from "../cleanStore";
 import { TARGETS } from "../targets";
 
 const GROUPS: { id: "junk" | "browser" | "privacy"; title: TKey; blurb: TKey; icon: typeof Trash }[] = [
@@ -23,6 +25,41 @@ export function CleanerView({ env, toast }: { env: Env | null; toast: (msg: stri
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<{ bytes: number; removed: number; failed: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  const settings = useAsync(api.settingsGet);
+  const folders = settings.data?.custom_clean_folders ?? [];
+  const ageDays = settings.data?.custom_clean_age_days ?? 0;
+  const schedule = settings.data?.clean_schedule ?? "off";
+
+  async function saveFolders(next: string[], age: number) {
+    setError(null);
+    try {
+      await api.cleanFoldersSet(next, age);
+      if (settings.data) settings.setData({ ...settings.data, custom_clean_folders: next, custom_clean_age_days: age });
+      await measureOne("custom-folders");
+    } catch (e) {
+      setError(errorText(e));
+    }
+  }
+
+  async function addFolder() {
+    const dir = await openDialog({ directory: true, multiple: false });
+    if (typeof dir === "string" && !folders.some((f) => f.toLowerCase() === dir.toLowerCase())) {
+      await saveFolders([...folders, dir], ageDays);
+    }
+  }
+
+  async function saveSchedule(every: Settings["clean_schedule"]) {
+    setError(null);
+    try {
+      const targets = [...picked];
+      await api.cleanScheduleSet(every, targets);
+      if (settings.data) settings.setData({ ...settings.data, clean_schedule: every, clean_schedule_targets: targets });
+      toast(every === "off" ? t("clean.schedOff") : t("clean.schedOn", { n: targets.length }));
+    } catch (e) {
+      setError(errorText(e));
+    }
+  }
 
   const blocked = (x: CleanTarget) => x.needs_admin && !env?.elevated;
   const defaultOn = (x: TargetSummary) => !x.target.opt_in && x.items > 0 && !blocked(x.target);
@@ -151,6 +188,26 @@ export function CleanerView({ env, toast }: { env: Env | null; toast: (msg: stri
                           </span>
                           <span className="size-bar" aria-hidden="true"><i style={{ width: `${(x.bytes / largest) * 100}%` }} /></span>
                         </label>
+                        {x.target.id === "custom-folders" && (
+                          <div className="custom-folders">
+                            {folders.map((f) => (
+                              <span key={f} className="folder-chip mono" title={f}>
+                                <span className="trunc">{f}</span>
+                                <button className="icon-btn" aria-label={t("clean.removeFolder", { f })}
+                                  onClick={() => saveFolders(folders.filter((x) => x !== f), ageDays)}><X size={13} /></button>
+                              </span>
+                            ))}
+                            <button className="btn sm" onClick={addFolder}><FolderPlus /> {t("clean.addFolder")}</button>
+                            {folders.length > 0 && (
+                              <Select label={t("clean.age")} value={ageDays} minWidth={170} onChange={(v) => saveFolders(folders, v)} options={[
+                                { value: 0, label: t("clean.ageAll") },
+                                { value: 7, label: t("clean.ageDays", { n: 7 }) },
+                                { value: 30, label: t("clean.ageDays", { n: 30 }) },
+                                { value: 90, label: t("clean.ageDays", { n: 90 }) },
+                              ]} />
+                            )}
+                          </div>
+                        )}
                       </li>
                     );
                   })}
@@ -159,6 +216,26 @@ export function CleanerView({ env, toast }: { env: Env | null; toast: (msg: stri
             </section>
           );
         })}
+
+        <section className="card schedule-card">
+          <span className="tile-icon"><CalendarClock /></span>
+          <div className="grow">
+            <h2>{t("clean.sched")}</h2>
+            <p className="muted">
+              {schedule === "off" ? t("clean.schedD")
+                : t(schedule === "daily" ? "clean.schedDaily" : "clean.schedWeekly", { n: settings.data?.clean_schedule_targets.length ?? 0 })}
+            </p>
+          </div>
+          {schedule !== "off" && picked.size > 0
+            && [...picked].sort().join() !== [...(settings.data?.clean_schedule_targets ?? [])].sort().join() && (
+            <button className="btn" onClick={() => saveSchedule(schedule)}>{t("clean.schedUse", { n: picked.size })}</button>
+          )}
+          <Select label={t("clean.sched")} value={schedule} minWidth={150} onChange={saveSchedule} options={[
+            { value: "off", label: t("clean.schedNone") },
+            { value: "daily", label: t("clean.every.daily") },
+            { value: "weekly", label: t("clean.every.weekly") },
+          ]} />
+        </section>
       </div>
 
       <footer className="action-bar">

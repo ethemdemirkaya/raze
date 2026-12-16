@@ -388,6 +388,52 @@ async fn startup_set(entry: raze_core::startup::StartupEntry, enabled: bool) -> 
     blocking(move || startup::set_enabled(&entry, enabled).map_err(err)).await
 }
 
+/// Save the "Your folders" list after checking every folder is safe to empty.
+#[tauri::command]
+async fn clean_folders_set(folders: Vec<String>, age_days: u32) -> Res<()> {
+    blocking(move || {
+        for f in &folders {
+            cleaners::check_custom_folder(std::path::Path::new(f))?;
+        }
+        let mut s = raze_win::settings::load();
+        s.custom_clean_folders = folders;
+        s.custom_clean_age_days = age_days;
+        raze_win::settings::save(&s).map_err(err)
+    })
+    .await
+}
+
+/// Turn the scheduled clean on ("daily" / "weekly") or "off", for these targets.
+#[tauri::command]
+async fn clean_schedule_set(every: String, targets: Vec<String>) -> Res<()> {
+    blocking(move || {
+        let exe = std::env::current_exe().map_err(err)?;
+        cleaners::set_schedule(&every, &exe).map_err(err)?;
+        let mut s = raze_win::settings::load();
+        s.clean_schedule = every;
+        s.clean_schedule_targets = targets;
+        raze_win::settings::save(&s).map_err(err)
+    })
+    .await
+}
+
+/// `raze-ui.exe --scheduled-clean`: clean the saved targets with no window, record it in History.
+fn scheduled_clean() {
+    let s = raze_win::settings::load();
+    let ids: Vec<&str> = s
+        .clean_schedule_targets
+        .iter()
+        .map(String::as_str)
+        .filter(|id| cleaners::target(id).is_some())
+        .collect();
+    if ids.is_empty() || s.clean_schedule == "off" {
+        return;
+    }
+    if let Ok(j) = ops::open_journal() {
+        let _ = ops::clean(&j, &ids, false);
+    }
+}
+
 /// Delete an autorun entry with a backup; returns the operation id for undo.
 #[tauri::command]
 async fn startup_delete(entry: raze_core::startup::StartupEntry) -> Res<i64> {
@@ -824,6 +870,10 @@ fn memory_target(app: &tauri::AppHandle, low: bool) {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    if std::env::args().any(|a| a == "--scheduled-clean") {
+        scheduled_clean();
+        return;
+    }
     tauri::Builder::default()
         // Must be first: a second launch focuses the running window instead of opening another.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
@@ -885,6 +935,8 @@ pub fn run() {
             startup_list,
             startup_set,
             startup_delete,
+            clean_folders_set,
+            clean_schedule_set,
             startup_delay,
             startup_add,
             operations,

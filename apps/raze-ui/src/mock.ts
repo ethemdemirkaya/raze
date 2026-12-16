@@ -79,7 +79,8 @@ const fixtures: Record<string, unknown> = {
     { root: "C:", label: "Windows", total: 1_000_000_000_000, free: 182_000_000_000 },
     { root: "D:", label: "Oyunlar", total: 2_000_000_000_000, free: 96_000_000_000 },
   ],
-  settings_get: { default_depth: "moderate", backup_retention_days: 30, restore_points: true, quiet_uninstall: false, scan_all_users: false },
+  settings_get: { default_depth: "moderate", backup_retention_days: 30, restore_points: true, quiet_uninstall: false, scan_all_users: false,
+    custom_clean_folders: ["D:\\Projects\\builds", "C:\\Users\\Public\\Downloads"], custom_clean_age_days: 30, clean_schedule: "weekly", clean_schedule_targets: ["user-temp", "crash-dumps", "thumbnail-cache"] },
   library_list: [{ schema: "raze.trace/1", app_name: "Node.js 26", created: "2026-12-09", items: new Array(1834) }],
   extensions_list: [
     ["Brave", "Personal", "uBlock Origin", "1.62.0", 9, true],
@@ -110,7 +111,9 @@ export async function installMock() {
     invoke: async (cmd: string, args?: Record<string, unknown>) => {
       await new Promise((r) => setTimeout(r, 60));
       const scan = fixtures.clean_scan as { target: { id: string } }[];
-      if (cmd === "clean_targets") return scan.map((x) => x.target);
+      const custom = { target: { id: "custom-folders", group: "junk", label: "Your folders", detail: "", opt_in: true, needs_admin: false }, items: 412, bytes: 3_221_225_472 };
+      if (cmd === "clean_targets") return [...scan.map((x) => x.target), custom.target];
+      if (cmd === "clean_measure" && args?.id === "custom-folders") return custom;
       if (cmd === "clean_measure") {
         // The temp folder is the slow one on real machines; keep it slow here too.
         if (args?.id === "user-temp" && !["real", "sample"].includes(new URLSearchParams(location.search).get("mock") ?? "")) await new Promise((r) => setTimeout(r, 60_000));

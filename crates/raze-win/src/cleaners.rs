@@ -103,6 +103,14 @@ pub const TARGETS: &[Target] = &[
         needs_admin: true,
     },
     Target {
+        id: "custom-folders",
+        group: Group::Junk,
+        label: "Your folders",
+        detail: "Empties folders you add here, optionally only items older than a set age.",
+        opt_in: true,
+        needs_admin: false,
+    },
+    Target {
         id: "chromium-cache",
         group: Group::Browser,
         label: "Chrome, Edge, Brave, Vivaldi, Opera: cache",
@@ -256,6 +264,25 @@ fn paths_for(id: &str) -> Vec<PathBuf> {
     let windir = sys::env_path("SystemRoot").unwrap_or_else(|| PathBuf::from(r"C:\Windows"));
     match id {
         "user-temp" => v.extend(children(&std::env::temp_dir())),
+        "custom-folders" => {
+            let s = crate::settings::load();
+            let cutoff = (s.custom_clean_age_days > 0).then(|| {
+                std::time::SystemTime::now()
+                    - std::time::Duration::from_secs(u64::from(s.custom_clean_age_days) * 86_400)
+            });
+            for f in &s.custom_clean_folders {
+                let dir = PathBuf::from(f);
+                if check_custom_folder(&dir).is_err() {
+                    continue;
+                }
+                v.extend(children(&dir).into_iter().filter(|p| match cutoff {
+                    None => true,
+                    Some(c) => std::fs::symlink_metadata(p)
+                        .and_then(|m| m.modified())
+                        .is_ok_and(|t| t < c),
+                }));
+            }
+        }
         "windows-temp" => v.extend(children(&windir.join("Temp"))),
         "crash-dumps" => {
             if let Some(l) = local() {
@@ -566,5 +593,111 @@ mod tests {
         let r = execute(&items);
         assert_eq!((r.removed, r.bytes), (1, 10));
         assert!(!a.exists() && b.exists());
+    }
+}
+
+/// Whether a folder may be emptied by the "Your folders" target. System folders, Program Files,
+/// drive roots, profile roots and Raze's own data are refused; Downloads-style folders are fine.
+pub fn check_custom_folder(dir: &Path) -> std::result::Result<(), String> {
+    use raze_core::leftover::{is_protected, TraceKind};
+    let shown = dir.display().to_string();
+    if !dir.is_absolute() || !dir.is_dir() {
+        return Err(format!("{shown}: not a folder"));
+    }
+    let lower = shown.to_lowercase().trim_end_matches('\\').to_string();
+    let under = |root: Option<PathBuf>| {
+        root.map(|r| r.to_string_lossy().to_lowercase())
+            .is_some_and(|r| lower == r || lower.starts_with(&format!("{r}\\")))
+    };
+    let system = under(sys::env_path("SystemRoot"))
+        || under(sys::env_path("ProgramFiles"))
+        || under(sys::env_path("ProgramFiles(x86)"))
+        || under(Some(sys::data_dir()));
+    let user_ok = [r"\downloads", r"\desktop", r"\documents"]
+        .iter()
+        .any(|s| lower.ends_with(s));
+    if system || (is_protected(TraceKind::Folder, &shown) && !user_ok) {
+        return Err(format!(
+            "{shown}: a system or profile folder, Raze will not empty it"
+        ));
+    }
+    Ok(())
+}
+
+/// Task that runs the scheduled clean.
+pub const SCHEDULE_TASK: &str = r"\Raze\Scheduled clean";
+
+/// Create, change or remove the scheduled clean. `every` is "off", "daily" or "weekly";
+/// `exe` is the program to run with `--scheduled-clean`.
+pub fn set_schedule(every: &str, exe: &Path) -> std::io::Result<()> {
+    use crate::tasks::{self, xml_escape};
+    let schedule = match every {
+        "off" => {
+            if tasks::export_xml(SCHEDULE_TASK).is_ok() {
+                tasks::delete(SCHEDULE_TASK)?;
+            }
+            return Ok(());
+        }
+        "daily" => "<ScheduleByDay><DaysInterval>1</DaysInterval></ScheduleByDay>",
+        "weekly" => "<ScheduleByWeek><WeeksInterval>1</WeeksInterval><DaysOfWeek><Sunday /></DaysOfWeek></ScheduleByWeek>",
+        other => return Err(std::io::Error::other(format!("unknown schedule {other}"))),
+    };
+    let user = xml_escape(&tasks::current_user());
+    let xml = format!(
+        r#"<?xml version="1.0" encoding="UTF-16"?>
+<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+  <RegistrationInfo><Author>Raze</Author><Description>Raze scheduled cleanup</Description></RegistrationInfo>
+  <Triggers><CalendarTrigger><StartBoundary>2026-01-04T12:00:00</StartBoundary><Enabled>true</Enabled>{schedule}</CalendarTrigger></Triggers>
+  <Principals><Principal id="Author"><UserId>{user}</UserId><LogonType>InteractiveToken</LogonType><RunLevel>HighestAvailable</RunLevel></Principal></Principals>
+  <Settings>
+    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
+    <DisallowStartIfOnBatteries>true</DisallowStartIfOnBatteries>
+    <StopIfGoingOnBatteries>true</StopIfGoingOnBatteries>
+    <StartWhenAvailable>true</StartWhenAvailable>
+    <ExecutionTimeLimit>PT1H</ExecutionTimeLimit>
+    <Priority>7</Priority>
+    <Enabled>true</Enabled>
+  </Settings>
+  <Actions Context="Author"><Exec><Command>{exe}</Command><Arguments>--scheduled-clean</Arguments></Exec></Actions>
+</Task>"#,
+        exe = xml_escape(&exe.to_string_lossy()),
+    );
+    tasks::register(SCHEDULE_TASK, &xml)
+}
+
+#[cfg(test)]
+mod custom_tests {
+    use super::*;
+
+    #[test]
+    fn system_and_root_folders_are_refused() {
+        let windir = sys::env_path("SystemRoot").unwrap();
+        assert!(check_custom_folder(&windir).is_err());
+        assert!(check_custom_folder(&windir.join("Temp")).is_err());
+        assert!(check_custom_folder(Path::new(r"C:\")).is_err());
+        assert!(check_custom_folder(Path::new("relative")).is_err());
+    }
+
+    #[test]
+    fn an_ordinary_folder_is_allowed() {
+        let d = std::env::temp_dir().join(format!("raze-custom-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        assert!(check_custom_folder(&d).is_ok());
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+}
+
+#[cfg(test)]
+mod schedule_live {
+    /// Registers and removes the real task; run by hand with `--ignored` from an elevated shell.
+    #[test]
+    #[ignore]
+    fn schedule_round_trip() {
+        let exe = std::env::current_exe().unwrap();
+        super::set_schedule("weekly", &exe).unwrap();
+        let xml = crate::tasks::export_xml(super::SCHEDULE_TASK).unwrap();
+        assert!(xml.contains("--scheduled-clean"), "{xml}");
+        super::set_schedule("off", &exe).unwrap();
+        assert!(crate::tasks::export_xml(super::SCHEDULE_TASK).is_err());
     }
 }

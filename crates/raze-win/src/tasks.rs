@@ -302,6 +302,40 @@ pub fn create_from_xml(path: &str, xml_file: &std::path::Path) -> std::io::Resul
     }
 }
 
+/// Register (or replace) a task from an XML definition.
+pub fn register(path: &str, xml: &str) -> std::io::Result<()> {
+    let file = std::env::temp_dir().join(format!(
+        "raze-task-{}-{}.xml",
+        std::process::id(),
+        path.len()
+    ));
+    // schtasks reads UTF-16 with a BOM most reliably.
+    let mut bytes = vec![0xFF, 0xFE];
+    bytes.extend(xml.encode_utf16().flat_map(|u| u.to_le_bytes()));
+    std::fs::write(&file, bytes)?;
+    let r = create_from_xml(path, &file);
+    let _ = std::fs::remove_file(&file);
+    r
+}
+
+/// `<value>` with XML's five special characters escaped.
+pub fn xml_escape(s: &str) -> String {
+    s.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+        .replace('\'', "&apos;")
+}
+
+/// `DOMAIN\user` of the signed-in account, for task triggers and principals.
+pub fn current_user() -> String {
+    format!(
+        "{}\\{}",
+        sys::env("USERDOMAIN").unwrap_or_default(),
+        sys::env("USERNAME").unwrap_or_default()
+    )
+}
+
 pub fn set_enabled(path: &str, enabled: bool) -> std::io::Result<()> {
     invalidate();
     let flag = if enabled { "/enable" } else { "/disable" };
