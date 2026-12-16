@@ -708,3 +708,9 @@ body { font-size: 14px; }
 .err-detail { margin-top: 3px; font-size: 11.5px; opacity: .75; overflow-wrap: anywhere; }
 .failed-list { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 6px; width: 100%; max-width: 560px; text-align: left; }
 .failed-list li { display: grid; gap: 2px; padding: 8px 10px; border-radius: 8px; background: var(--surface-2); }
+.col-sort { display: inline-flex; align-items: center; gap: 4px; border: 0; background: transparent; padding: 2px 4px; margin: -2px -4px; border-radius: 4px; color: var(--muted); font: inherit; font-weight: 600; cursor: default; }
+.col-sort.r { justify-self: end; }
+.col-sort:hover { color: var(--text); background: var(--hover); }
+.col-sort[data-active] { color: var(--text); }
+.col-sort .col-sort-idle { opacity: 0; }
+.col-sort:hover .col-sort-idle { opacity: .6; }

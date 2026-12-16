@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowDownAZ, CalendarDays, Download, HardDrive, RefreshCw, Search, Trash2, X } from "lucide-react";
-import { Select } from "../Select";
+import { ArrowDown, ArrowUp, ArrowUpDown, Download, RefreshCw, Search, Trash2, X } from "lucide-react";
 import { save } from "@tauri-apps/plugin-dialog";
 import { api, bytes, sourceLabel, type InstalledApp } from "../api";
-import { AppIcon, Empty, Spinner, PageHero } from "../components";
+import { AppIcon, Empty, PageHero, Segmented, Spinner } from "../components";
 import { useT } from "../i18n";
 import { ill } from "../illustrations";
 
-type SortKey = "name" | "size" | "date";
+type SortKey = "name" | "publisher" | "size" | "date";
+type Filter = "all" | "desktop" | "store" | "packages";
 
 export function AppsView({ apps, icons, loading, onRefresh, onUninstall, focusSearch, toast }: {
   toast: (msg: string) => void;
@@ -20,7 +20,8 @@ export function AppsView({ apps, icons, loading, onRefresh, onUninstall, focusSe
 }) {
   const { t, lang } = useT();
   const [q, setQ] = useState("");
-  const [sort, setSort] = useState<SortKey>("name");
+  const [sort, setSort] = useState<{ key: SortKey; desc: boolean }>({ key: "name", desc: false });
+  const [filter, setFilter] = useState<Filter>("all");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [checked, setChecked] = useState<Set<string>>(new Set());
   const searchRef = useRef<HTMLInputElement>(null);
@@ -35,15 +36,44 @@ export function AppsView({ apps, icons, loading, onRefresh, onUninstall, focusSe
 
   const shown = useMemo(() => {
     const needle = q.trim().toLocaleLowerCase(lang);
-    const list = apps.filter((a) =>
-      !needle || a.name.toLocaleLowerCase(lang).includes(needle) || (a.publisher ?? "").toLocaleLowerCase(lang).includes(needle));
+    const list = apps.filter((a) => {
+      if (filter === "desktop" && a.source.kind !== "registry") return false;
+      if (filter === "store" && a.source.kind !== "msix") return false;
+      if (filter === "packages" && !(a.managed_by || ["winget", "chocolatey", "scoop"].includes(a.source.kind))) return false;
+      return !needle || a.name.toLocaleLowerCase(lang).includes(needle) || (a.publisher ?? "").toLocaleLowerCase(lang).includes(needle);
+    });
+    // Ascending by default; size and date read best largest/newest first, so their first click is descending.
     const by: Record<SortKey, (a: InstalledApp, b: InstalledApp) => number> = {
       name: (a, b) => a.name.localeCompare(b.name, lang),
-      size: (a, b) => (b.size_bytes ?? -1) - (a.size_bytes ?? -1),
-      date: (a, b) => (b.install_date ?? "").localeCompare(a.install_date ?? ""),
+      publisher: (a, b) => (a.publisher ?? "\uffff").localeCompare(b.publisher ?? "\uffff", lang) || a.name.localeCompare(b.name, lang),
+      size: (a, b) => (a.size_bytes ?? -1) - (b.size_bytes ?? -1),
+      date: (a, b) => (a.install_date ?? "").localeCompare(b.install_date ?? ""),
     };
-    return [...list].sort(by[sort]);
-  }, [apps, q, sort, lang]);
+    const dir = sort.desc ? -1 : 1;
+    return [...list].sort((a, b) => dir * by[sort.key](a, b));
+  }, [apps, q, sort, filter, lang]);
+
+  const counts = useMemo(() => ({
+    all: apps.length,
+    desktop: apps.filter((a) => a.source.kind === "registry").length,
+    store: apps.filter((a) => a.source.kind === "msix").length,
+    packages: apps.filter((a) => a.managed_by || ["winget", "chocolatey", "scoop"].includes(a.source.kind)).length,
+  }), [apps]);
+
+  function sortBy(key: SortKey) {
+    setSort((s) => (s.key === key ? { key, desc: !s.desc } : { key, desc: key === "size" || key === "date" }));
+  }
+
+  function SortHead({ k, label, right }: { k: SortKey; label: string; right?: boolean }) {
+    const active = sort.key === k;
+    return (
+      <button className={`col-sort ${right ? "r" : ""}`} data-active={active || undefined} onClick={() => sortBy(k)}
+        aria-sort={active ? (sort.desc ? "descending" : "ascending") : "none"}>
+        {label}
+        {active ? (sort.desc ? <ArrowDown size={13} /> : <ArrowUp size={13} />) : <ArrowUpDown size={13} className="col-sort-idle" />}
+      </button>
+    );
+  }
 
   const selected = apps.find((a) => a.id === selectedId) ?? null;
   const batch = apps.filter((a) => checked.has(a.id));
@@ -94,10 +124,11 @@ export function AppsView({ apps, icons, loading, onRefresh, onUninstall, focusSe
               }
             }} />
         </div>
-        <Select label={t("apps.sortLabel")} value={sort} onChange={setSort} minWidth={170} options={[
-          { value: "name", label: t("apps.sort.name"), icon: <ArrowDownAZ size={16} /> },
-          { value: "size", label: t("apps.sort.size"), icon: <HardDrive size={16} /> },
-          { value: "date", label: t("apps.sort.date"), icon: <CalendarDays size={16} /> },
+        <Segmented label={t("apps.filter")} value={filter} onChange={setFilter} options={[
+          { value: "all", label: `${t("apps.f.all")} ${counts.all}` },
+          { value: "desktop", label: `${t("apps.f.desktop")} ${counts.desktop}` },
+          { value: "store", label: `${t("apps.f.store")} ${counts.store}` },
+          ...(counts.packages ? [{ value: "packages" as const, label: `${t("apps.f.packages")} ${counts.packages}` }] : []),
         ]} />
         <span className="grow" />
         {loading ? <Spinner label={t("apps.loading")} /> : (
@@ -116,9 +147,13 @@ export function AppsView({ apps, icons, loading, onRefresh, onUninstall, focusSe
             <Empty title={q ? t("apps.noMatch", { q }) : t("apps.none")} image={ill.pickApp}>{q ? t("apps.noMatchHint") : null}</Empty>
           ) : (
             <>
-              <div className="app-cols" aria-hidden="true">
-                <span /><span /><span>{t("apps.colName")}</span><span>{t("apps.publisher")}</span>
-                <span>{t("apps.installed")}</span><span className="r">{t("apps.size")}</span><span />
+              <div className="app-cols">
+                <span /><span />
+                <SortHead k="name" label={t("apps.colName")} />
+                <SortHead k="publisher" label={t("apps.publisher")} />
+                <SortHead k="date" label={t("apps.installed")} />
+                <SortHead k="size" label={t("apps.size")} right />
+                <span />
               </div>
               <ul className="app-list" role="listbox" aria-multiselectable="false">
                 {shown.map((a) => (
